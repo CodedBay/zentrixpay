@@ -13,7 +13,11 @@ import { requestSignatureAuth } from "../middleware/requestSignatureAuth.js";
 import { payeeSignatureAuth } from "../middleware/payeeSignatureAuth.js";
 import { walletSignatureAuth } from "../middleware/walletSignatureAuth.js";
 import { validate } from "../middleware/validate.js";
-import { publishIpRateLimit, publishWalletRateLimit } from "../middleware/rateLimiters.js";
+import {
+  publishIpRateLimit,
+  publishWalletRateLimit,
+  statsIpRateLimit,
+} from "../middleware/rateLimiters.js";
 import { ownershipVerifyRateLimit } from "../middleware/ownershipVerifyRateLimit.js";
 import { spendSignedApiCredit } from "../middleware/apiCreditSpend.js";
 import {
@@ -74,6 +78,7 @@ import {
 import { filterRequestHeaders, filterResponseHeaders } from "../lib/proxyHeaders.js";
 import { paymentHeader, paymentHeaderHash, payerFromPayment } from "../lib/payer.js";
 import { buyAccessPass } from "./accessPassPurchase.js";
+import { notifyListingChange } from "../services/publisherService.js";
 import {
   getProxyIdempotencyStore,
   type ProxyIdempotencyKey,
@@ -83,7 +88,7 @@ import { chargedCallWebhookEntry } from "../services/webhookService.js";
 import { decryptSecret } from "../utils/secretBox.js";
 import { stroopsToUsdc, usdcToStroops } from "../utils/usdc.js";
 import { minimizeCallPath } from "../lib/callPath.js";
-import { getLogger } from "../lib/logger.js";
+import { getLogger, getRequestId } from "../lib/logger.js";
 import { withSpan } from "../lib/spans.js";
 import {
   gatewayChargedCalls,
@@ -256,7 +261,9 @@ router.patch(
   async (req, res) => {
     try {
       const api = res.locals.api as ApiRow;
-      res.json(toOwnerApi(await updateApi(api, req.body)));
+      const updated = await updateApi(api, req.body);
+      void notifyListingChange(req.publisher!, api, updated);
+      res.json(toOwnerApi(updated));
     } catch (err) {
       sendServiceError(res, err);
     }
@@ -268,6 +275,7 @@ router.delete("/apis/:id", apiKeyAuth, requestSignatureAuth, async (req, res) =>
   try {
     const api = await getOwnedApi(req.params.id as string, req.publisher!.id);
     const archived = await archiveApi(api);
+    void notifyListingChange(req.publisher!, api, archived);
     res.json({ id: archived.id, archived: true, archivedAt: archived.archivedAt });
   } catch (err) {
     sendServiceError(res, err);
@@ -284,17 +292,23 @@ router.post(
   async (req, res) => {
     try {
       const api = await getOwnedApi(req.params.id as string, req.publisher!.id);
-      res.json(toOwnerApi(await verifyOwnership(api)));
+      const verified = await verifyOwnership(api);
+      void notifyListingChange(req.publisher!, api, verified);
+      res.json(toOwnerApi(verified));
     } catch (err) {
       sendServiceError(res, err);
     }
   },
 );
 
+// Owner stats and call history (#328): only the publisher that owns the API can read
+// these. A missing/unknown x-api-key is 401; an API owned by someone else answers 404
+// (the same as a missing id) so API ids cannot be probed. See docs/stats-and-history-auth.md.
+//
 // GET /apis/:id/stats?from=&to=&limit=&offset= — call counts, revenue and paged call
 // history for one window (owner; archived APIs included). `from` is inclusive and
 // `to` exclusive; the same window applies to the totals and to recentCalls (#143).
-router.get("/apis/:id/stats", apiKeyAuth, async (req, res) => {
+router.get("/apis/:id/stats", statsIpRateLimit, apiKeyAuth, async (req, res) => {
   const query = apiStatsQuerySchema.safeParse(req.query);
   if (!query.success) {
     res.status(400).json({ error: query.error.format() });
@@ -309,6 +323,7 @@ router.get("/apis/:id/stats", apiKeyAuth, async (req, res) => {
       getApiStats(api.id, { from, to }),
       listRecentCalls(api.id, { from, to, limit, offset }),
     ]);
+    res.setHeader("Cache-Control", "private, no-store");
     res.json({
       apiId: api.id,
       archivedAt: api.archivedAt,
@@ -323,7 +338,7 @@ router.get("/apis/:id/stats", apiKeyAuth, async (req, res) => {
 });
 
 // GET /apis/:id/calls.csv?from&to — streamed CSV of the call history (owner only)
-router.get("/apis/:id/calls.csv", apiKeyAuth, async (req, res) => {
+router.get("/apis/:id/calls.csv", statsIpRateLimit, apiKeyAuth, async (req, res) => {
   const query = apiStatsQuerySchema.safeParse(req.query);
   if (!query.success) {
     res.status(400).json({ error: query.error.format() });
@@ -353,12 +368,13 @@ router.get("/apis/:id/calls.csv", apiKeyAuth, async (req, res) => {
 });
 
 // GET /apis/:id/stats/time-series?days=7|30|90 — per-day calls and revenue (owner)
-router.get("/apis/:id/stats/time-series", apiKeyAuth, async (req, res) => {
+router.get("/apis/:id/stats/time-series", statsIpRateLimit, apiKeyAuth, async (req, res) => {
   try {
     const api = await getOwnedApi(req.params.id as string, req.publisher!.id);
     const rawDays = Number(req.query.days);
     const days = [7, 30, 90].includes(rawDays) ? (rawDays as 7 | 30 | 90) : 30;
     const series = await getApiTimeSeries(api.id, days);
+    res.setHeader("Cache-Control", "private, no-store");
     res.json({ apiId: api.id, days, series });
   } catch (err) {
     sendServiceError(res, err);
@@ -368,7 +384,7 @@ router.get("/apis/:id/stats/time-series", apiKeyAuth, async (req, res) => {
 // GET /payers/:address/calls — receipts for the calls a wallet paid for (paged).
 // Signed by that wallet (X-Wallet-Timestamp + X-Wallet-Signature): call
 // history is private to the payer.
-router.get("/payers/:address/calls", walletSignatureAuth, async (req, res) => {
+router.get("/payers/:address/calls", statsIpRateLimit, walletSignatureAuth, async (req, res) => {
   const address = req.params.address as string;
   const query = payerCallsQuerySchema.safeParse(req.query);
   if (!query.success) {
@@ -377,6 +393,7 @@ router.get("/payers/:address/calls", walletSignatureAuth, async (req, res) => {
   }
   const { limit, offset } = query.data;
   const { calls, hasMore } = await listPayerCalls(address, { limit, offset });
+  res.setHeader("Cache-Control", "private, no-store");
   res.json({
     payer: address,
     calls,
@@ -388,11 +405,16 @@ router.get("/payers/:address/calls", walletSignatureAuth, async (req, res) => {
 
 // GET /payers/:address/entitlements — the wallet's active passes (API, expiry)
 // and prepaid credit balances per API. Signed by that wallet (#292).
-router.get("/payers/:address/entitlements", walletSignatureAuth, async (req, res) => {
-  const entitlements = await listPayerEntitlements(req.params.address as string);
-  res.setHeader("Cache-Control", "private, no-store");
-  res.json(entitlements);
-});
+router.get(
+  "/payers/:address/entitlements",
+  statsIpRateLimit,
+  walletSignatureAuth,
+  async (req, res) => {
+    const entitlements = await listPayerEntitlements(req.params.address as string);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(entitlements);
+  },
+);
 
 // ── Paid proxy ────────────────────────────────────────────────────────────────
 
@@ -494,6 +516,7 @@ function decodeQueryPart(part: string): string {
 interface SettlementInfo {
   payer?: string;
   transaction?: string;
+  network?: string;
 }
 
 /** The settlement the x402 middleware reported on the response, if any. */
@@ -508,6 +531,8 @@ function settlementFrom(res: Response): SettlementInfo {
         typeof decoded?.transaction === "string" && decoded.transaction
           ? decoded.transaction
           : undefined,
+      network:
+        typeof decoded?.network === "string" && decoded.network ? decoded.network : undefined,
     };
   } catch {
     return {};
@@ -749,6 +774,23 @@ async function proxyHandler(req: Request, res: Response) {
       target.pathname.slice(new URL(api.upstreamUrl).pathname.replace(/\/+$/, "").length) || "/",
     );
     const durationMs = Date.now() - started;
+    // One structured outcome line per proxied call (#419). Same field names as
+    // the x402_settle logs; no payer address or payment payload.
+    const paidVia = res.locals.creditPayer ? "credit" : res.locals.accessPayer ? "access" : "x402";
+    getLogger().info(
+      {
+        event: "payment_settlement_outcome",
+        outcome: charged ? "charged" : "not_charged",
+        apiId: api.id,
+        callId,
+        paidVia,
+        responseStatus: res.statusCode,
+        ...(settlement.network ? { network: settlement.network } : {}),
+        ...(settlement.transaction ? { transaction: settlement.transaction } : {}),
+        durationMs,
+      },
+      charged ? "paid call settled" : "paid call not charged",
+    );
     recordApiCall({
       callId,
       apiId: api.id,
@@ -781,6 +823,16 @@ async function proxyHandler(req: Request, res: Response) {
     );
   });
 
+  // Safe context for upstream failure logs: host only (the path and query may
+  // carry provider secrets), never headers or bodies.
+  const upstreamLogContext = () => ({
+    apiId: api.id,
+    requestId: getRequestId(),
+    method: req.method,
+    upstreamHost: target.host,
+    timeoutMs: upstreamOpts.timeoutMs,
+  });
+
   const upstreamOpts = {
     url: target,
     method: req.method,
@@ -805,8 +857,9 @@ async function proxyHandler(req: Request, res: Response) {
         getLogger().warn(
           {
             event: "api_upstream_stream_failed",
-            apiId: api.id,
+            ...upstreamLogContext(),
             kind: err.kind,
+            code: UPSTREAM_ERROR_CODES[err.kind],
             error: err.message,
           },
           "upstream stream failed before first byte; caller not charged",
@@ -847,7 +900,7 @@ async function proxyHandler(req: Request, res: Response) {
 
     upstream.stream.on("error", (err) => {
       getLogger().warn(
-        { event: "api_upstream_stream_error", apiId: api.id, error: err.message },
+        { event: "api_upstream_stream_error", ...upstreamLogContext(), error: err.message },
         "upstream stream error mid-flight",
       );
       if (!res.writableEnded) res.end();
@@ -873,7 +926,14 @@ async function proxyHandler(req: Request, res: Response) {
     gatewayUpstreamDuration.observe((performance.now() - upstreamStarted) / 1000);
     if (err instanceof UpstreamError) {
       getLogger().warn(
-        { event: "api_upstream_failed", apiId: api.id, kind: err.kind, error: err.message },
+        {
+          event: "api_upstream_failed",
+          ...upstreamLogContext(),
+          kind: err.kind,
+          code: UPSTREAM_ERROR_CODES[err.kind],
+          error: err.message,
+          elapsedMs: Math.round(performance.now() - upstreamStarted),
+        },
         "upstream call failed; caller not charged",
       );
       res
@@ -906,7 +966,8 @@ async function proxyHandler(req: Request, res: Response) {
   } satisfies StoredProxyResponse;
 
   const completeProxyIdempotency = res.locals.completeProxyIdempotency as
-    ((response: StoredProxyResponse) => Promise<void>) | undefined;
+    | ((response: StoredProxyResponse) => Promise<void>)
+    | undefined;
   if (completeProxyIdempotency && upstream.status < 400) {
     res.locals.preserveProxyIdempotencyClaim = true;
     await completeProxyIdempotency({

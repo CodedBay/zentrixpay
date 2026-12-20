@@ -29,6 +29,8 @@ and fill in each value.
 | `RATE_LIMIT_PUBLISH_WALLET_WINDOW_MS` | no       | `3600000`                          | API registration wallet rate-limit window in ms                                                                                                                 |
 | `RATE_LIMIT_REGISTER_IP_MAX`          | no       | `5`                                | Max publisher registrations (`POST /publishers`) per IP per window                                                                                              |
 | `RATE_LIMIT_REGISTER_IP_WINDOW_MS`    | no       | `3600000`                          | Publisher registration IP rate-limit window in ms                                                                                                               |
+| `RATE_LIMIT_STATS_IP_MAX`             | no       | `120`                              | Max owner stats/call-history and payer history reads per IP per window                                                                                          |
+| `RATE_LIMIT_STATS_IP_WINDOW_MS`       | no       | `60000`                            | Stats and payer-history IP rate-limit window in ms                                                                                                              |
 | `REDIS_URL`                           | no       | —                                  | Shared Redis rate-limit store. Without it, rate limits are process-local; production startup logs a warning.                                                    |
 | `REQUEST_TIMEOUT_MS`                  | no       | `30000`                            | Per-request timeout; slow upstreams return 503                                                                                                                  |
 | `GRACEFUL_SHUTDOWN_TIMEOUT_MS`        | no       | `10000`                            | Max time to drain in-flight requests on SIGTERM/SIGINT                                                                                                          |
@@ -64,6 +66,23 @@ provider webhooks.
 | `WEBHOOK_RETRY_BASE_MS`            | no       | `1000`     | Retry delay base; attempt _n_ waits `WEBHOOK_RETRY_BASE_MS * 4^n`                                                                                                  |
 | `WEBHOOK_DELIVERY_INTERVAL_MS`     | no       | `5000`     | How often the webhook delivery worker polls the durable outbox. Events are stored in Postgres, so they survive restarts (#208)                                     |
 | `RUN_BACKGROUND_WORKERS`           | no       | `true`     | Set `false` on API-only instances to skip health-check, retention, recovery and webhook workers. Workers that do run take a Postgres advisory lock per tick (#207) |
+
+## Provider notification email
+
+The gateway emails a provider when one of their APIs is unlisted (including
+archiving), listed again, or loses verified ownership (#470). Without
+`SMTP_HOST` the messages are only logged. A provider can opt out with
+`PATCH /publishers/me` and `{"notificationsOptOut": true}`.
+
+| Variable          | Required | Default                           | Description                                                                         |
+| ----------------- | -------- | --------------------------------- | ----------------------------------------------------------------------------------- |
+| `SMTP_HOST`       | no       | —                                 | SMTP relay host. Unset disables sending                                             |
+| `SMTP_PORT`       | no       | `587`                             | SMTP port                                                                           |
+| `SMTP_SECURE`     | no       | `false`                           | `true` for implicit TLS (usually port 465); otherwise STARTTLS is used when offered |
+| `SMTP_USER`       | no       | —                                 | Username for AUTH PLAIN/LOGIN. Unset sends without authentication                   |
+| `SMTP_PASSWORD`   | no       | —                                 | Password for `SMTP_USER`. **Never commit this value.**                              |
+| `SMTP_FROM`       | no       | `ZentrixPay <no-reply@localhost>` | Sender address for the `From` header and the envelope                               |
+| `SMTP_TIMEOUT_MS` | no       | `10000`                           | Socket idle timeout for one delivery                                                |
 
 ## Legacy vault variables
 

@@ -6,6 +6,7 @@ import {
   expectedX402Network,
 } from "../lib/x402Buy.js";
 import { explorerTxUrl } from "../lib/stellarExplorer.js";
+import { describeCallError, describeHeaderError } from "../lib/callErrors.js";
 import type { HttpMethod, PublicApi } from "../api/apis.js";
 import {
   DEFAULT_REQUEST_CONTENT_TYPE,
@@ -117,8 +118,8 @@ export function TryItModal({ api, wallet, onClose }: Props) {
         if (header.name.trim()) parsed.set(header.name.trim(), header.value);
       }
       requestHeaders = Object.fromEntries(parsed.entries());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "A request header is invalid.");
+    } catch {
+      setError(describeHeaderError());
       return;
     }
 
@@ -151,7 +152,7 @@ export function TryItModal({ api, wallet, onClose }: Props) {
         explorerUrl: transaction ? explorerTxUrl(transaction) : undefined,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The request failed.");
+      setError(describeCallError(err));
     } finally {
       setSending(false);
     }

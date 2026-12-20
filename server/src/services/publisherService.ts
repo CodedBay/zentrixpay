@@ -2,6 +2,9 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { publishers } from "../db/schema.js";
 import { generateApiKey, hashApiKey } from "../utils/crypto.js";
+import { config } from "../config.js";
+import { logger } from "../lib/logger.js";
+import { sendSmtpMail, type MailMessage, type SmtpOptions } from "../lib/smtpTransport.js";
 
 export async function registerPublisher(data: {
   name: string;
@@ -47,43 +50,164 @@ export async function getPublisherById(id: string) {
 }
 
 /**
- * Simple pluggable mail transport used for provider notifications.
- * The default transport logs to console; tests can replace it with a fake.
+ * Pluggable mail transport used for provider notifications (#470).
+ * With SMTP_HOST set the default delivers over SMTP; otherwise it only logs.
+ * Tests replace it with a fake through setMailTransport.
  */
 export interface MailTransport {
-  /**
-   * Send an email.
-   * @param options - Object containing recipient, subject and plain‑text body.
-   */
-  sendMail(options: { to: string; subject: string; text: string }): Promise<void>;
+  sendMail(options: MailMessage): Promise<void>;
 }
 
-// Default transport – logs to stdout. In production this could be swapped for an SMTP implementation.
-let mailTransport: MailTransport = {
-  async sendMail({ to, subject, text }) {
-    // Minimal placeholder implementation; replace with real SMTP logic as needed.
-    console.log(`Mail to ${to} | Subject: ${subject}\n${text}`);
+/** SMTP transport configured from SMTP_* environment variables. */
+export function createSmtpTransport(opts: SmtpOptions): MailTransport {
+  return { sendMail: (message) => sendSmtpMail(opts, message) };
+}
+
+/** Logs instead of sending; used when no SMTP server is configured. */
+export const logMailTransport: MailTransport = {
+  async sendMail({ to, subject }) {
+    logger.info(
+      { event: "provider_notification_logged", to, subject },
+      "SMTP_HOST unset; email not sent",
+    );
   },
 };
 
-/**
- * Override the mail transport – useful for tests that provide a fake implementation.
- */
-export function setMailTransport(transport: MailTransport) {
+export function defaultMailTransport(): MailTransport {
+  if (!config.SMTP_HOST) return logMailTransport;
+  return createSmtpTransport({
+    host: config.SMTP_HOST,
+    port: config.SMTP_PORT,
+    secure: config.SMTP_SECURE,
+    user: config.SMTP_USER,
+    password: config.SMTP_PASSWORD,
+    from: config.SMTP_FROM,
+    timeoutMs: config.SMTP_TIMEOUT_MS,
+  });
+}
+
+let mailTransport: MailTransport | null = null;
+
+/** Override the mail transport, e.g. with a fake in tests. Pass null to restore the default. */
+export function setMailTransport(transport: MailTransport | null) {
   mailTransport = transport;
 }
 
-/**
- * Send a notification email to a provider.
- * @param email - Provider's email address.
- * @param subject - Email subject line.
- * @param body - Plain‑text email body.
- */
+/** Send a plain-text notification email to a provider. */
 export async function sendProviderNotification(
   email: string,
   subject: string,
   body: string,
 ): Promise<void> {
-  // In a real system we would respect provider opt‑out preferences here.
+  mailTransport ??= defaultMailTransport();
   await mailTransport.sendMail({ to: email, subject, text: body });
+}
+
+/** Set whether a provider receives notification emails. */
+export async function setNotificationsOptOut(publisherId: string, optOut: boolean) {
+  const [publisher] = await db
+    .update(publishers)
+    .set({ notificationsOptOut: optOut })
+    .where(eq(publishers.id, publisherId))
+    .returning();
+  return publisher ?? null;
+}
+
+// ── Listing notifications (#470) ─────────────────────────────────────────────
+
+export type ListingEvent = "unlisted" | "relisted" | "ownership_lost";
+
+type NotifiablePublisher = Pick<
+  typeof publishers.$inferSelect,
+  "id" | "email" | "name" | "notificationsOptOut"
+>;
+
+interface ListingState {
+  id: string;
+  name: string;
+  listed: boolean;
+  ownershipVerifiedAt: Date | null;
+  archivedAt?: Date | null;
+}
+
+/**
+ * The events implied by an API moving from `before` to `after`. Losing
+ * ownership also unlists the API; only the ownership email is sent then,
+ * since it explains both.
+ */
+export function listingEvents(before: ListingState, after: ListingState): ListingEvent[] {
+  if (before.ownershipVerifiedAt && !after.ownershipVerifiedAt) return ["ownership_lost"];
+  if (before.listed && !after.listed) return ["unlisted"];
+  if (!before.listed && after.listed) return ["relisted"];
+  return [];
+}
+
+function listingEmail(
+  event: ListingEvent,
+  publisher: NotifiablePublisher,
+  api: ListingState,
+): { subject: string; body: string } {
+  const greeting = `Hi ${publisher.name},`;
+  const footer =
+    "\n\nYou are receiving this because you publish APIs on ZentrixPay. " +
+    "To stop these emails, set notificationsOptOut to true with PATCH /publishers/me.";
+  switch (event) {
+    case "unlisted":
+      return {
+        subject: `Your API "${api.name}" is no longer listed`,
+        body:
+          `${greeting}\n\nYour API "${api.name}" (${api.id}) was ${api.archivedAt ? "archived and " : ""}` +
+          "removed from the public catalog. Callers can no longer discover or pay for it." +
+          footer,
+      };
+    case "relisted":
+      return {
+        subject: `Your API "${api.name}" is listed again`,
+        body:
+          `${greeting}\n\nYour API "${api.name}" (${api.id}) is back in the public catalog ` +
+          "and accepting paid calls." +
+          footer,
+      };
+    case "ownership_lost":
+      return {
+        subject: `Ownership of "${api.name}" needs to be verified again`,
+        body:
+          `${greeting}\n\nWe could no longer confirm that you control the upstream of your API ` +
+          `"${api.name}" (${api.id}), so it has been unlisted. Serve the verification line again ` +
+          `and call POST /apis/${api.id}/verify-ownership to list it again.` +
+          footer,
+      };
+  }
+}
+
+/**
+ * Email the provider about any listing change between `before` and `after`.
+ * Respects the provider's opt-out and never throws: a mail failure is logged
+ * and must not fail the request that changed the listing.
+ */
+export async function notifyListingChange(
+  publisher: NotifiablePublisher,
+  before: ListingState,
+  after: ListingState,
+): Promise<ListingEvent[]> {
+  if (publisher.notificationsOptOut) return [];
+  const events = listingEvents(before, after);
+  for (const event of events) {
+    const { subject, body } = listingEmail(event, publisher, after);
+    try {
+      await sendProviderNotification(publisher.email, subject, body);
+    } catch (err) {
+      logger.warn(
+        {
+          err,
+          event: "provider_notification_failed",
+          kind: event,
+          apiId: after.id,
+          publisherId: publisher.id,
+        },
+        "failed to send provider notification",
+      );
+    }
+  }
+  return events;
 }

@@ -67,6 +67,10 @@ const envSchema = z.object({
   // Public publisher registration (POST /publishers), limited per client IP.
   RATE_LIMIT_REGISTER_IP_MAX: z.coerce.number().int().min(1).default(5),
   RATE_LIMIT_REGISTER_IP_WINDOW_MS: z.coerce.number().int().positive().default(3_600_000),
+  // Owner stats and call-history reads (GET /apis/:id/stats*, /apis/:id/calls.csv)
+  // and payer reads (GET /payers/:address/*), limited per client IP (#328).
+  RATE_LIMIT_STATS_IP_MAX: z.coerce.number().int().min(1).default(120),
+  RATE_LIMIT_STATS_IP_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
 
   // Optional Redis URL for a shared sliding-window rate-limit store (multi-instance).
   REDIS_URL: z.string().url().optional(),
@@ -185,6 +189,18 @@ const envSchema = z.object({
   // (0 disables the worker; spooled rows then wait for the next start).
   API_CALL_OUTBOX_DIR: z.string().min(1).default("./data/api-call-outbox"),
   API_CALL_RECOVERY_INTERVAL_MS: z.coerce.number().int().min(0).default(30_000),
+
+  // Provider notification email (#470): sent when an API is unlisted,
+  // relisted or loses verified ownership. Leave SMTP_HOST unset to only log
+  // the messages. SMTP_SECURE=true uses implicit TLS (port 465); otherwise
+  // STARTTLS is used when the server offers it.
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
+  SMTP_SECURE: envBoolean(false),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  SMTP_FROM: z.string().min(1).default("ZentrixPay <no-reply@localhost>"),
+  SMTP_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 
 const envWithDefaults = applyNetworkEnvDefaults(process.env);
