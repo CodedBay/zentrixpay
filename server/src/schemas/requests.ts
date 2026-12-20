@@ -9,6 +9,13 @@ export const publisherRegisterSchema = z
   })
   .strict();
 
+// PATCH /publishers/me — provider preferences (#470).
+export const publisherUpdateSchema = z
+  .object({
+    notificationsOptOut: z.boolean(),
+  })
+  .strict();
+
 // ── Display text: names, descriptions and tags (issue #215) ──────────────────
 // These strings appear in the catalog and in MCP output that AI agents read.
 // Control characters, bidi overrides and zero-width characters let a name

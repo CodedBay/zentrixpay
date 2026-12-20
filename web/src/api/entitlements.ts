@@ -1,5 +1,6 @@
 /// <reference path="../types/freighter.d.ts" />
 import { networks } from "@zentrixpay/registry-client";
+import { ApiAuthError, isAuthStatus } from "./authErrors.js";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
 
@@ -97,11 +98,15 @@ export async function fetchEntitlements(
   });
   const body = await res.json().catch(() => null);
   if (!res.ok) {
-    const message =
+    const serverMessage =
       body && typeof body === "object" && "error" in body && typeof body.error === "string"
         ? body.error
-        : `Request failed (HTTP ${res.status})`;
-    throw new Error(message);
+        : null;
+    // #330: a missing/expired/mismatched wallet signature is 401; explain how to recover.
+    if (isAuthStatus(res.status)) {
+      throw new ApiAuthError(res.status, "walletSignature", serverMessage);
+    }
+    throw new Error(serverMessage ?? `Request failed (HTTP ${res.status})`);
   }
   return body as PayerEntitlements;
 }

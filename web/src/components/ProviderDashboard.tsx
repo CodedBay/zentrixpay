@@ -21,6 +21,8 @@ import {
 import { useAsync } from "../hooks/useAsync.js";
 import type { WalletState } from "../hooks/useWalletConnection.js";
 import { ErrorBanner } from "./ErrorBanner.js";
+import { AuthErrorHelp } from "./AuthErrorHelp.js";
+import { isApiAuthError } from "../api/authErrors.js";
 import { STATS_PAGE_SIZE, buildStatsRange } from "../lib/statsRange.js";
 import {
   clearProviderKey,
@@ -629,10 +631,12 @@ export function StatsPanel({
   const [offset, setOffset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState(false);
 
   async function load(range: { from?: string; to?: string }, nextOffset: number) {
     setBusy(true);
     setError(null);
+    setAuthError(false);
     try {
       setStats(
         await fetchApiStats(apiKey, apiId, {
@@ -644,6 +648,7 @@ export function StatsPanel({
       setApplied(range);
       setOffset(nextOffset);
     } catch (err) {
+      setAuthError(isApiAuthError(err));
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
@@ -712,6 +717,7 @@ export function StatsPanel({
           {error}
         </p>
       )}
+      {error && authError && <AuthErrorHelp className="mb-2" />}
       <StatsView stats={stats} />
       {total > 0 && (
         <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
@@ -742,6 +748,62 @@ export function StatsPanel({
   );
 }
 
+function ConfirmDialog({
+  title,
+  message,
+  confirmLabel,
+  cancelLabel = "Cancel",
+  busy = false,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-dialog-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    >
+      <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-lg dark:bg-gray-800">
+        <h3
+          id="confirm-dialog-title"
+          className="mb-2 text-base font-semibold text-gray-900 dark:text-gray-100"
+        >
+          {title}
+        </h3>
+        <p className="mb-4 text-sm text-gray-600 dark:text-gray-300">{message}</p>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            className={secondaryButton}
+            onClick={onCancel}
+            disabled={busy}
+            autoFocus
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
+            onClick={onConfirm}
+            disabled={busy}
+          >
+            {busy ? "Working…" : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ApiCard({
   api,
   apiKey,
@@ -755,8 +817,10 @@ function ApiCard({
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState(false);
   const [price, setPrice] = useState(api.price);
   const [stats, setStats] = useState<ApiStats | null>(null);
+  const [confirmUnlist, setConfirmUnlist] = useState(false);
   // Issue #278: pass length is edited in hours; the API stores milliseconds.
   const savedPassHours = Math.round((api.passDurationMs ?? 3_600_000) / 3_600_000);
   const [passHours, setPassHours] = useState(String(savedPassHours));
@@ -769,10 +833,12 @@ function ApiCard({
   async function run(label: string, action: () => Promise<OwnerApi | void>) {
     setBusy(label);
     setError(null);
+    setAuthError(false);
     try {
       const updated = await action();
       if (updated) onChanged(updated);
     } catch (err) {
+      setAuthError(isApiAuthError(err));
       setError(err instanceof Error ? err.message : `${label} failed`);
     } finally {
       setBusy(null);
@@ -908,7 +974,13 @@ function ApiCard({
           <button
             className={secondaryButton}
             disabled={busy !== null}
-            onClick={() => run("Listing", () => updateApi(apiKey, api.id, { listed: !api.listed }))}
+            onClick={() => {
+              if (api.listed) {
+                setConfirmUnlist(true);
+              } else {
+                void run("Listing", () => updateApi(apiKey, api.id, { listed: true }));
+              }
+            }}
           >
             {api.listed ? "Unlist" : "List"}
           </button>
@@ -940,7 +1012,21 @@ function ApiCard({
           {error}
         </p>
       )}
+      {error && authError && <AuthErrorHelp className="mt-1" />}
       {stats && <StatsPanel apiKey={apiKey} apiId={api.id} initial={stats} />}
+      {confirmUnlist && (
+        <ConfirmDialog
+          title={`Unlist ${api.name}?`}
+          message="Unlisting removes this API from the public marketplace. Existing callers using the proxy URL will no longer find it in listings. You can list it again at any time."
+          confirmLabel="Unlist API"
+          busy={busy !== null}
+          onCancel={() => setConfirmUnlist(false)}
+          onConfirm={() => {
+            setConfirmUnlist(false);
+            void run("Listing", () => updateApi(apiKey, api.id, { listed: false }));
+          }}
+        />
+      )}
     </li>
   );
 }
@@ -1090,6 +1176,7 @@ export function ProviderDashboard({
   const [showForm, setShowForm] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [local, setLocal] = useState<Record<string, OwnerApi>>({});
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   const { status, data, error, retry } = useAsync<OwnerApi[] | null>(
     (_signal) => (apiKey ? fetchMyApis(apiKey) : Promise.resolve(null)),
@@ -1127,7 +1214,7 @@ export function ProviderDashboard({
           <button className={primaryButton} onClick={() => setShowForm((v) => !v)}>
             {showForm ? "Cancel" : "Register an API"}
           </button>
-          <button className={secondaryButton} onClick={() => changeKey(null)}>
+          <button className={secondaryButton} onClick={() => setConfirmSignOut(true)}>
             Sign out
           </button>
         </div>
@@ -1167,6 +1254,19 @@ export function ProviderDashboard({
             />
           ))}
         </ul>
+      )}
+
+      {confirmSignOut && (
+        <ConfirmDialog
+          title="Sign out of provider dashboard?"
+          message="You will need your provider API key to sign back in. If you did not save it, you will lose access to managing your APIs."
+          confirmLabel="Sign out"
+          onCancel={() => setConfirmSignOut(false)}
+          onConfirm={() => {
+            setConfirmSignOut(false);
+            changeKey(null);
+          }}
+        />
       )}
     </section>
   );

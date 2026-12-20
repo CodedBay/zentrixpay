@@ -37,6 +37,8 @@ export const publishers = pgTable("publishers", {
   email: text("email").notNull().unique(),
   walletAddress: text("wallet_address").notNull(),
   apiKeyHash: text("api_key_hash").notNull(),
+  // #470: true stops listing/ownership notification emails to this provider.
+  notificationsOptOut: boolean("notifications_opt_out").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -204,10 +206,7 @@ export const apiCalls = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => ({
-    apiIdCreatedAtIdx: index("idx_api_calls_api_id_created_at").on(
-      table.apiId,
-      table.createdAt,
-    ),
+    apiIdCreatedAtIdx: index("idx_api_calls_api_id_created_at").on(table.apiId, table.createdAt),
     payerAddressCreatedAtIdx: index("idx_api_calls_payer_address_created_at").on(
       table.payerAddress,
       table.createdAt,
