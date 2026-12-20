@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // #276: a pass or free quota must never be granted from an address that is
 // only parsed out of the payment header. The wallet has to be proven by a
-// signature (signed X-Access-* request or signed x402 payment).
+// signed X-Access-* request. Payment headers, signed or not, are never trusted
+// for a pass or free quota because they are not verified there (#325, #326).
 
 const state = vi.hoisted(() => ({
   rows: [] as unknown[][],
@@ -136,11 +137,30 @@ describe("proven wallets (#276)", () => {
     expect(res.locals.freeCall).toBe(true);
     expect(res.locals.accessPayer).toBe(PASS_HOLDER.publicKey());
   });
+});
 
-  it("a signed x402 payment proves the wallet", async () => {
+describe("unverified payment headers (#325, #326)", () => {
+  it("a signed but unverified x402 payment does not use the pass holder's pass", async () => {
     state.payer = { address: PASS_HOLDER.publicKey(), signed: true };
     state.rows.push([{ id: "pass-1" }]);
-    const { res } = await run({ id: 1, freeCallsPerDay: 0 }, { "x-payment": "signed" });
-    expect(res.locals.passId).toBe("pass-1");
+    const { res, next } = await run({ id: 1, freeCallsPerDay: 0 }, { "x-payment": "signed" });
+    expect(next).toHaveBeenCalledOnce();
+    expect(res.locals.passId).toBeUndefined();
+    expect(res.locals.accessPayer).toBeUndefined();
+  });
+
+  it("a signed but unverified x402 payment gets no free quota", async () => {
+    state.payer = { address: PASS_HOLDER.publicKey(), signed: true };
+    state.rows.push([{ count: 0 }]);
+    const { res } = await run({ id: 1, freeCallsPerDay: 5 }, { "x-payment": "signed" });
+    expect(res.locals.freeCall).toBe(false);
+    expect(res.locals.accessPayer).toBeUndefined();
+  });
+
+  it("an access signature for another URL is rejected with 401", async () => {
+    const headers = signedAccessHeaders(PASS_HOLDER, "/api/1/other");
+    const { res, next } = await run({ id: 1, freeCallsPerDay: 0 }, headers);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
   });
 });

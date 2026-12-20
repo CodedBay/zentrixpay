@@ -70,18 +70,24 @@ payment being credited more than once.
 
 An active access pass or the API's daily free-call quota is only applied to a
 wallet the caller proves it controls. A wallet address alone is public, so a
-payment header that merely names a wallet is ignored for passes and free calls.
-Prove the wallet in one of two ways:
+payment header is ignored for passes and free calls, even a signed one: a call
+that uses a pass or free quota is never verified or settled, so the header
+would be trusted unchecked and could be replayed. Prove the wallet with a
+**signed access request**: send `X-Access-Wallet`, `X-Access-Timestamp`,
+`X-Access-Nonce` and `X-Access-Signature`. The signed message has the same
+fields and rules as a credit spend (above), but its first line is
+`zentrixpay:api-access:v1`. Each nonce can be used once within the clock-skew
+window. An invalid or replayed signature gets `401`.
 
-- **Signed access request:** send `X-Access-Wallet`, `X-Access-Timestamp`,
-  `X-Access-Nonce` and `X-Access-Signature`. The signed message has the same
-  fields and rules as a credit spend (above), but its first line is
-  `zentrixpay:api-access:v1`. Each nonce can be used once within the
-  clock-skew window. An invalid or replayed signature gets `401`.
-- **Signed x402 payment:** an `X-PAYMENT` / `PAYMENT-SIGNATURE` header whose
-  USDC transfer authorization is signed by the paying wallet.
+Without that proof, the call goes to the normal x402 paywall (`402`), and any
+payment header is verified and settled like a normal paid call.
 
-Without either proof, the call goes to the normal x402 paywall (`402`).
+Buying a pass (`POST /api/:id/pass`) goes through the same x402 flow: the
+facilitator verifies the payment against the pass price and the API's payee,
+then settles it on Stellar. A pass is created only after settlement succeeds
+and stores the settlement transaction hash. A missing, forged, underpaid or
+already-settled payment gets the `402` challenge (or the facilitator's error)
+and no pass.
 
 ## Examples
 
