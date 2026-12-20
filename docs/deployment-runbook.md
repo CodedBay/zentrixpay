@@ -275,6 +275,10 @@ Run through this list against the deployed testnet instance:
 - [ ] The web app lists providers and shows the correct chain/network labels.
 - [ ] Server logs show no migration errors on deploy.
 - [ ] `ALLOWED_ORIGINS` on the server matches the deployed web app origin exactly.
+- [ ] `GET $BASE/apis/<id>/stats` without `x-api-key` returns `401`. With another publisher's key it returns `404`.
+- [ ] `GET $BASE/payers/<G...>/calls` without wallet signature headers returns `401`.
+- [ ] `POST $BASE/api/<id>/pass` with a forged `X-Payment` header returns `402` and grants no pass.
+- [ ] Work through [Paid access and private data](mainnet-deployment-checklist.md#9-paid-access-and-private-data) before any mainnet launch.
 
 If every box is checked, your testnet instance is live.
 

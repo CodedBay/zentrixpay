@@ -30,3 +30,14 @@ export const registerIpRateLimit: RequestHandler = createIpRateLimiter(
   config.RATE_LIMIT_REGISTER_IP_WINDOW_MS,
   "register_ip",
 );
+
+// Owner stats / call history and payer history reads (#328). Authenticated, but
+// capped per IP so a leaked or guessed credential cannot be used to scrape or
+// probe API ids at volume. Runs before auth so failed attempts count too.
+export const statsIpRateLimit: RequestHandler = createIpRateLimiter(
+  store,
+  "stats",
+  config.RATE_LIMIT_STATS_IP_MAX,
+  config.RATE_LIMIT_STATS_IP_WINDOW_MS,
+  "stats_ip",
+);

@@ -167,4 +167,3 @@ a mock facilitator would close the gap. Unlisted APIs (step 1 with
 
 - [ADR 0001: Settle after response](adr/0001-settle-after-response.md)
 - [ADR 0002: Buffer upstream responses](adr/0002-buffer-upstream-responses.md)
-- [x402 sequence diagram](x402-sequence-diagram.md)

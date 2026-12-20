@@ -740,6 +740,25 @@ export function createApiToolHandler(
     if (res.status === 400) {
       throw new Error(`Invalid stats query: ${JSON.stringify(res.data)}`);
     }
+    // Stats are owner-only (#328): 401 means the key is missing or invalid; an API
+    // owned by another publisher answers 404, like an unknown id.
+    if (res.status === 401) {
+      throw new Error(
+        "Not authorized to read API stats (HTTP 401): the active profile's API key is missing " +
+          "or invalid. Use the profile of the publisher that owns this API.",
+      );
+    }
+    if (res.status === 403) {
+      throw new Error("Not allowed to read stats for this API (HTTP 403).");
+    }
+    if (res.status === 404) {
+      throw new Error(
+        `API ${id} not found (HTTP 404). Stats are only visible to the publisher that owns the API.`,
+      );
+    }
+    if (res.status === 429) {
+      throw new Error("Too many stats requests (HTTP 429); wait and retry.");
+    }
     if (!res.ok) throw new Error(`Failed to get API stats (HTTP ${res.status})`);
     return json(res.data);
   }
