@@ -118,6 +118,7 @@ function ProviderAccess({
 
   async function register(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -199,7 +200,7 @@ function ProviderAccess({
             {error}
           </p>
         )}
-        <button className={primaryButton} disabled={busy}>
+        <button type="submit" className={primaryButton} disabled={busy}>
           {busy ? "Registering…" : "Register"}
         </button>
       </form>
@@ -225,7 +226,9 @@ function ProviderAccess({
           />
         </Field>
         <RememberKeyOption id="remember-pasted-key" checked={remember} onChange={setRemember} />
-        <button className={primaryButton}>Open dashboard</button>
+        <button type="submit" className={primaryButton} disabled={!pasted.trim()}>
+          Open dashboard
+        </button>
       </form>
     </div>
   );
@@ -251,6 +254,7 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -385,7 +389,7 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
           {error}
         </p>
       )}
-      <button className={primaryButton} disabled={busy || methods.length === 0}>
+      <button type="submit" className={primaryButton} disabled={busy || methods.length === 0}>
         {busy ? "Registering…" : "Register API"}
       </button>
     </form>
@@ -548,7 +552,12 @@ function OwnershipInstructions({
         </div>
       )}
 
-      <button className={secondaryButton} disabled={busy !== null} onClick={onVerify}>
+      <button
+        type="button"
+        className={secondaryButton}
+        disabled={busy !== null}
+        onClick={onVerify}
+      >
         {busy === "Verify" ? "Checking…" : "Verify ownership"}
       </button>
     </div>
@@ -634,6 +643,7 @@ export function StatsPanel({
   const [authError, setAuthError] = useState(false);
 
   async function load(range: { from?: string; to?: string }, nextOffset: number) {
+    if (busy) return;
     setBusy(true);
     setError(null);
     setAuthError(false);
@@ -831,6 +841,7 @@ function ApiCard({
     passHoursValue <= PASS_DURATION_MAX_HOURS;
 
   async function run(label: string, action: () => Promise<OwnerApi | void>) {
+    if (busy !== null) return;
     setBusy(label);
     setError(null);
     setAuthError(false);
@@ -922,6 +933,7 @@ function ApiCard({
           />
         </div>
         <button
+          type="button"
           className={secondaryButton}
           disabled={busy !== null || price === api.price}
           onClick={() => run("Save price", () => updateApi(apiKey, api.id, { price }))}
@@ -958,6 +970,7 @@ function ApiCard({
               </p>
             </div>
             <button
+              type="button"
               className={secondaryButton}
               disabled={busy !== null || !passHoursValid || passHoursValue === savedPassHours}
               onClick={() =>
@@ -972,6 +985,7 @@ function ApiCard({
         )}
         {api.ownershipVerified && (
           <button
+            type="button"
             className={secondaryButton}
             disabled={busy !== null}
             onClick={() => {
@@ -982,10 +996,11 @@ function ApiCard({
               }
             }}
           >
-            {api.listed ? "Unlist" : "List"}
+            {busy === "Listing" ? "Saving…" : api.listed ? "Unlist" : "List"}
           </button>
         )}
         <button
+          type="button"
           className={secondaryButton}
           disabled={busy !== null}
           onClick={() =>
@@ -999,6 +1014,7 @@ function ApiCard({
           {stats ? "Hide stats" : busy === "Stats" ? "Loading…" : "Stats"}
         </button>
         <button
+          type="button"
           className={secondaryButton}
           disabled={busy !== null}
           onClick={() => run("Export", () => downloadApiCallsCsv(apiKey, api.id))}
@@ -1040,9 +1056,11 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
   const [range, setRange] = useState<{ from?: string; to?: string }>({});
   const [summary, setSummary] = useState<PayoutSummary | null>(null);
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function load(next: { from?: string; to?: string }) {
+    if (loading) return;
     setLoading(true);
     setError(null);
     try {
@@ -1056,11 +1074,15 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
   }
 
   async function exportCsv() {
+    if (exporting) return;
+    setExporting(true);
     setError(null);
     try {
       await downloadPayoutsCsv(apiKey, range);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to export payouts");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -1093,8 +1115,9 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
             />
           </label>
           <button
+            type="button"
             className={secondaryButton}
-            disabled={loading}
+            disabled={loading || exporting}
             onClick={() =>
               load({
                 from: from || undefined,
@@ -1104,8 +1127,13 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
           >
             {loading ? "Loading…" : "Load"}
           </button>
-          <button className={secondaryButton} disabled={!summary} onClick={exportCsv}>
-            Export CSV
+          <button
+            type="button"
+            className={secondaryButton}
+            disabled={!summary || loading || exporting}
+            onClick={exportCsv}
+          >
+            {exporting ? "Exporting…" : "Export CSV"}
           </button>
         </div>
       </div>
@@ -1211,10 +1239,20 @@ export function ProviderDashboard({
             : "Your API key is kept for this browser tab only."}
         </p>
         <div className="flex gap-2">
-          <button className={primaryButton} onClick={() => setShowForm((v) => !v)}>
+          <button
+            type="button"
+            className={primaryButton}
+            disabled={status === "loading"}
+            onClick={() => setShowForm((v) => !v)}
+          >
             {showForm ? "Cancel" : "Register an API"}
           </button>
-          <button className={secondaryButton} onClick={() => setConfirmSignOut(true)}>
+          <button
+            type="button"
+            className={secondaryButton}
+            disabled={status === "loading"}
+            onClick={() => setConfirmSignOut(true)}
+          >
             Sign out
           </button>
         </div>

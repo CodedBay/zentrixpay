@@ -23,6 +23,8 @@ export interface AsyncState<T> {
    * new run starts. Non-`Error` rejections become a generic message.
    */
   error: string | null;
+  /** True while a request is in flight — use to disable async buttons. */
+  isPending: boolean;
   /** Re-run the async function manually (e.g. on a retry button). */
   retry: () => void;
 }
@@ -59,9 +61,11 @@ export function useAsync<T>(
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const retryCount = useRef(0);
+  const inFlight = useRef(false);
 
   const run = useCallback(() => {
     const controller = new AbortController();
+    inFlight.current = true;
     setStatus("loading");
     setError(null);
 
@@ -78,9 +82,17 @@ export function useAsync<T>(
           err instanceof Error ? err.message : "An unexpected error occurred. Please try again.";
         setError(message);
         setStatus("error");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          inFlight.current = false;
+        }
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      inFlight.current = false;
+    };
   }, deps);
 
   useEffect(() => {
@@ -88,9 +100,11 @@ export function useAsync<T>(
   }, [run]);
 
   const retry = useCallback(() => {
+    // Guard against re-entrant retries while a request is already in flight.
+    if (inFlight.current) return;
     retryCount.current += 1;
     run();
   }, [run]);
 
-  return { status, data, error, retry };
+  return { status, data, error, isPending: status === "loading", retry };
 }
