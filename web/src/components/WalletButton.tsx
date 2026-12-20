@@ -96,6 +96,7 @@ export function WalletButton({ wallet }: Props) {
         onClick={handleConnect}
         disabled={isConnecting}
         aria-busy={isConnecting}
+        aria-describedby={error ? "wallet-connect-error" : undefined}
         className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-indigo-500 dark:hover:bg-indigo-600"
       >
         {isConnecting && (
@@ -107,7 +108,11 @@ export function WalletButton({ wallet }: Props) {
         {isConnecting ? "Connecting…" : "Connect wallet"}
       </button>
       {error && (
-        <p role="alert" className="max-w-xs text-right text-xs text-red-500 dark:text-red-400">
+        <p
+          id="wallet-connect-error"
+          role="alert"
+          className="max-w-xs text-right text-xs leading-snug text-red-600 dark:text-red-400"
+        >
           {error}
         </p>
       )}

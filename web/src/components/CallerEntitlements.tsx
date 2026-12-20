@@ -1,6 +1,9 @@
 import React, { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import type { WalletState } from "../hooks/useWalletConnection.js";
+import { isApiAuthError } from "../api/authErrors.js";
+import { AuthErrorHelp } from "./AuthErrorHelp.js";
 import {
   fetchEntitlements,
   freighterMessageSigner,
@@ -16,7 +19,7 @@ interface Props {
   now?: () => Date;
 }
 
-function remaining(expiresAt: string, now: Date, t: (key: string, opts?: object) => string) {
+function remaining(expiresAt: string, now: Date, t: TFunction) {
   const minutes = Math.max(0, Math.round((new Date(expiresAt).getTime() - now.getTime()) / 60_000));
   if (minutes < 60) return t("access.expires_in_minutes", { count: minutes });
   return t("access.expires_in_hours", { count: Math.round(minutes / 60) });
@@ -32,6 +35,7 @@ export function CallerEntitlements({ wallet, signer = freighterMessageSigner, no
   const [data, setData] = useState<PayerEntitlements | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState(false);
 
   const address = wallet.status === "connected" ? wallet.address : null;
 
@@ -39,9 +43,11 @@ export function CallerEntitlements({ wallet, signer = freighterMessageSigner, no
     if (!address) return;
     setLoading(true);
     setError(null);
+    setAuthError(false);
     try {
       setData(await fetchEntitlements(address, signer));
     } catch (err) {
+      setAuthError(isApiAuthError(err));
       setError(err instanceof Error ? err.message : t("access.load_failed"));
     } finally {
       setLoading(false);
@@ -82,6 +88,7 @@ export function CallerEntitlements({ wallet, signer = freighterMessageSigner, no
           {error}
         </p>
       )}
+      {error && authError && <AuthErrorHelp />}
 
       {shownFor && (
         <>

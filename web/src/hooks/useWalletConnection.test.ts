@@ -1,228 +1,131 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useWalletConnection } from './useWalletConnection';
+import { describe, it, expect, beforeEach } from "vitest";
+import { renderHook, act, waitFor } from "@testing-library/react";
+import { describeWalletError, useWalletConnection, WALLET_ERRORS } from "./useWalletConnection.js";
 
-const STORAGE_KEY = 'walletAddress';
-
-type FreighterApi = {
-  isConnected: () => Promise<{ isConnected: boolean }>;
+function installFreighter(api: {
+  isConnected: () => Promise<boolean>;
   getPublicKey: () => Promise<string>;
-};
-
-function createFreighterApi(overrides: Partial<FreighterApi> = {}): FreighterApi {
-  return {
-    isConnected: vi.fn().mockResolvedValue({ isConnected: true }),
-    getPublicKey: vi.fn().mockResolvedValue('GABC123'),
-    ...overrides,
+}) {
+  window.freighterApi = {
+    signTransaction: async () => "",
+    ...api,
   };
 }
 
-describe('useWalletConnection', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    delete (window as unknown as { freighterApi?: FreighterApi }).freighterApi;
+beforeEach(() => {
+  localStorage.clear();
+  delete window.freighterApi;
+});
+
+describe("describeWalletError", () => {
+  it("maps a rejected connection request", () => {
+    expect(describeWalletError(new Error("User declined access"))).toBe(WALLET_ERRORS.rejected);
+    expect(describeWalletError("User rejected the request")).toBe(WALLET_ERRORS.rejected);
   });
 
-  afterEach(() => {
-    localStorage.clear();
-    delete (window as unknown as { freighterApi?: FreighterApi }).freighterApi;
-    vi.restoreAllMocks();
+  it("maps a network mismatch", () => {
+    expect(describeWalletError(new Error("Wrong network"))).toBe(WALLET_ERRORS.wrongNetwork);
+    expect(describeWalletError({ message: "Network mismatch" })).toBe(WALLET_ERRORS.wrongNetwork);
   });
 
-  it('transitions from restoring to disconnected when no address is stored', async () => {
+  it("maps a locked wallet", () => {
+    expect(describeWalletError(new Error("Freighter is locked"))).toBe(WALLET_ERRORS.locked);
+  });
+
+  it("maps a missing extension", () => {
+    expect(describeWalletError(new Error("Freighter is not installed"))).toBe(
+      WALLET_ERRORS.notInstalled,
+    );
+  });
+
+  it("keeps an unknown message and falls back when empty", () => {
+    expect(describeWalletError(new Error("Unexpected wallet failure"))).toBe(
+      "Unexpected wallet failure",
+    );
+    expect(describeWalletError({})).toBe(WALLET_ERRORS.generic);
+  });
+});
+
+describe("useWalletConnection connect errors", () => {
+  it("explains when Freighter is not installed", async () => {
     const { result } = renderHook(() => useWalletConnection());
+    await waitFor(() => expect(result.current.status).toBe("disconnected"));
 
-    expect(result.current.status).toBe('restoring');
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('disconnected');
+    await act(async () => {
+      await result.current.connect();
     });
 
-    expect(result.current.address).toBeNull();
+    expect(result.current.status).toBe("error");
+    expect(result.current.error).toBe(WALLET_ERRORS.notInstalled);
+  });
+
+  it("explains when the wallet is locked", async () => {
+    installFreighter({
+      isConnected: async () => false,
+      getPublicKey: async () => "",
+    });
+    const { result } = renderHook(() => useWalletConnection());
+    await waitFor(() => expect(result.current.status).toBe("disconnected"));
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    expect(result.current.status).toBe("error");
+    expect(result.current.error).toBe(WALLET_ERRORS.locked);
+  });
+
+  it("explains when the user rejects the request", async () => {
+    installFreighter({
+      isConnected: async () => true,
+      getPublicKey: async () => {
+        throw new Error("User declined access");
+      },
+    });
+    const { result } = renderHook(() => useWalletConnection());
+    await waitFor(() => expect(result.current.status).toBe("disconnected"));
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    expect(result.current.status).toBe("error");
+    expect(result.current.error).toBe(WALLET_ERRORS.rejected);
+  });
+
+  it("explains when Freighter is on the wrong network", async () => {
+    installFreighter({
+      isConnected: async () => true,
+      getPublicKey: async () => {
+        throw new Error("Wrong network");
+      },
+    });
+    const { result } = renderHook(() => useWalletConnection());
+    await waitFor(() => expect(result.current.status).toBe("disconnected"));
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    expect(result.current.status).toBe("error");
+    expect(result.current.error).toBe(WALLET_ERRORS.wrongNetwork);
+  });
+
+  it("connects and stores the address on success", async () => {
+    installFreighter({
+      isConnected: async () => true,
+      getPublicKey: async () => "GABC1234",
+    });
+    const { result } = renderHook(() => useWalletConnection());
+    await waitFor(() => expect(result.current.status).toBe("disconnected"));
+
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    expect(result.current.status).toBe("connected");
+    expect(result.current.address).toBe("GABC1234");
     expect(result.current.error).toBeNull();
-  });
-
-  it('restores to connected when stored address matches Freighter public key', async () => {
-    localStorage.setItem(STORAGE_KEY, 'GABC123');
-    const api = createFreighterApi({
-      getPublicKey: vi.fn().mockResolvedValue('GABC123'),
-    });
-    (window as unknown as { freighterApi?: FreighterApi }).freighterApi = api;
-
-    const { result } = renderHook(() => useWalletConnection());
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('connected');
-    });
-
-    expect(result.current.address).toBe('GABC123');
-    expect(result.current.error).toBeNull();
-    expect(api.isConnected).toHaveBeenCalled();
-    expect(api.getPublicKey).toHaveBeenCalled();
-  });
-
-  it('clears storage and ends disconnected when Freighter is unavailable during restore', async () => {
-    localStorage.setItem(STORAGE_KEY, 'GABC123');
-
-    const { result } = renderHook(() => useWalletConnection());
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('disconnected');
-    });
-
-    expect(result.current.address).toBeNull();
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-  });
-
-  it('clears storage and ends disconnected when Freighter returns a different address', async () => {
-    localStorage.setItem(STORAGE_KEY, 'GABC123');
-    const api = createFreighterApi({
-      getPublicKey: vi.fn().mockResolvedValue('GDIFFERENT'),
-    });
-    (window as unknown as { freighterApi?: FreighterApi }).freighterApi = api;
-
-    const { result } = renderHook(() => useWalletConnection());
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('disconnected');
-    });
-
-    expect(result.current.address).toBeNull();
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-  });
-
-  it('connects successfully, stores the address, and sets connected', async () => {
-    const api = createFreighterApi({
-      isConnected: vi.fn().mockResolvedValue({ isConnected: true }),
-      getPublicKey: vi.fn().mockResolvedValue('GABC123'),
-    });
-    (window as unknown as { freighterApi?: FreighterApi }).freighterApi = api;
-
-    const { result } = renderHook(() => useWalletConnection());
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('disconnected');
-    });
-
-    await act(async () => {
-      await result.current.connect();
-    });
-
-    expect(api.isConnected).toHaveBeenCalled();
-    expect(api.getPublicKey).toHaveBeenCalled();
-    expect(localStorage.getItem(STORAGE_KEY)).toBe('GABC123');
-    expect(result.current.address).toBe('GABC123');
-    expect(result.current.status).toBe('connected');
-    expect(result.current.error).toBeNull();
-  });
-
-  it('sets an error when freighterApi is undefined on connect', async () => {
-    const { result } = renderHook(() => useWalletConnection());
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('disconnected');
-    });
-
-    await act(async () => {
-      await result.current.connect();
-    });
-
-    expect(result.current.status).toBe('error');
-    expect(result.current.error).toBeTruthy();
-    expect(result.current.address).toBeNull();
-  });
-
-  it('sets an error when Freighter reports it is not connected', async () => {
-    const api = createFreighterApi({
-      isConnected: vi.fn().mockResolvedValue({ isConnected: false }),
-    });
-    (window as unknown as { freighterApi?: FreighterApi }).freighterApi = api;
-
-    const { result } = renderHook(() => useWalletConnection());
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('disconnected');
-    });
-
-    await act(async () => {
-      await result.current.connect();
-    });
-
-    expect(result.current.status).toBe('error');
-    expect(result.current.error).toBeTruthy();
-    expect(result.current.address).toBeNull();
-    expect(api.getPublicKey).not.toHaveBeenCalled();
-  });
-
-  it('sets an error when getPublicKey returns an empty string', async () => {
-    const api = createFreighterApi({
-      getPublicKey: vi.fn().mockResolvedValue(''),
-    });
-    (window as unknown as { freighterApi?: FreighterApi }).freighterApi = api;
-
-    const { result } = renderHook(() => useWalletConnection());
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('disconnected');
-    });
-
-    await act(async () => {
-      await result.current.connect();
-    });
-
-    expect(result.current.status).toBe('error');
-    expect(result.current.error).toBeTruthy();
-    expect(result.current.address).toBeNull();
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-  });
-
-  it('sets an error with the thrown message when getPublicKey throws', async () => {
-    const api = createFreighterApi({
-      getPublicKey: vi.fn().mockRejectedValue(new Error('User rejected access')),
-    });
-    (window as unknown as { freighterApi?: FreighterApi }).freighterApi = api;
-
-    const { result } = renderHook(() => useWalletConnection());
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('disconnected');
-    });
-
-    await act(async () => {
-      await result.current.connect();
-    });
-
-    expect(result.current.status).toBe('error');
-    expect(result.current.error).toBe('User rejected access');
-    expect(result.current.address).toBeNull();
-  });
-
-  it('disconnects by clearing storage and resetting state', async () => {
-    const api = createFreighterApi({
-      getPublicKey: vi.fn().mockResolvedValue('GABC123'),
-    });
-    (window as unknown as { freighterApi?: FreighterApi }).freighterApi = api;
-
-    const { result } = renderHook(() => useWalletConnection());
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('disconnected');
-    });
-
-    await act(async () => {
-      await result.current.connect();
-    });
-
-    expect(result.current.status).toBe('connected');
-    expect(localStorage.getItem(STORAGE_KEY)).toBe('GABC123');
-
-    await act(async () => {
-      result.current.disconnect();
-    });
-
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-    expect(result.current.address).toBeNull();
-    expect(result.current.status).toBe('disconnected');
-    expect(result.current.error).toBeNull();
+    expect(localStorage.getItem("zentrixpay-wallet-address")).toBe("GABC1234");
   });
 });

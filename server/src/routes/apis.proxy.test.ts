@@ -25,6 +25,7 @@ vi.mock("../db/client.js", () => ({ db: {} }));
 vi.mock("../middleware/rateLimiters.js", () => ({
   publishIpRateLimit: (_q: unknown, _s: unknown, n: () => void) => n(),
   publishWalletRateLimit: (_q: unknown, _s: unknown, n: () => void) => n(),
+  statsIpRateLimit: (_q: unknown, _s: unknown, n: () => void) => n(),
 }));
 // The real x402 paywall needs a facilitator; here every call counts as paid.
 vi.mock("../middleware/apiPaywall.js", async () => {

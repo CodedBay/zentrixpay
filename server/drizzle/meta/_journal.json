@@ -183,6 +183,13 @@
       "when": 1795670000000,
       "tag": "0025_api_pass_duration",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795770000000,
+      "tag": "0026_publisher_notification_opt_out",
+      "breakpoints": true
     }
   ]
 }
