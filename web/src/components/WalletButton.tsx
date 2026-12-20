@@ -5,6 +5,7 @@ interface Props {
   wallet: WalletState;
 }
 
+
 /** Truncates a Stellar address to G…XXXX for display. */
 function shortAddress(addr: string): string {
   return `${addr.slice(0, 4)}…${addr.slice(-4)}`;
@@ -90,6 +91,8 @@ export function WalletButton({ wallet }: Props) {
   }
 
   // disconnected or error
+  const isError = status === "error" || Boolean(error);
+
   return (
     <div className="flex flex-col items-end gap-1">
       <button
@@ -105,7 +108,7 @@ export function WalletButton({ wallet }: Props) {
             className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
           />
         )}
-        {isConnecting ? "Connecting…" : "Connect wallet"}
+        {isConnecting ? "Connecting…" : isError ? "Retry connection" : "Connect wallet"}
       </button>
       {error && (
         <p
