@@ -32,6 +32,7 @@ export const ROUTE_AUTH_INVENTORY: Readonly<Record<string, RouteGuard>> = {
   "POST /publishers": "public",
   "GET /publishers/wallet/:address": "public",
   "GET /publishers/me": "apiKey",
+  "PATCH /publishers/me": "apiKey",
   "POST /publishers/me/rotate-key": "apiKey",
   "GET /publishers/me/analytics": "apiKey",
   "GET /publishers/me/apis": "apiKey",
@@ -51,6 +52,7 @@ export const ROUTE_AUTH_INVENTORY: Readonly<Record<string, RouteGuard>> = {
   "POST /apis/:id/test-upstream": "apiKey",
   "GET /apis/:id/stats": "apiKey",
   "GET /apis/:id/stats/time-series": "apiKey",
+  "GET /apis/:id/calls.csv": "apiKey",
 
   // Payer reads
   "GET /payers/:address/calls": "walletSignature",

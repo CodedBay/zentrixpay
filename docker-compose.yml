@@ -71,10 +71,6 @@ services:
       retries: 10
       start_period: 5s
 
-volumes:
-  postgres-data:
-    driver: local
-
   # Local trace viewer (#218). Start with: docker compose --profile tracing up -d jaeger
   # Then set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces for the server.
   jaeger:
@@ -85,3 +81,7 @@ volumes:
     ports:
       - "16686:16686"
       - "4318:4318"
+
+volumes:
+  postgres-data:
+    driver: local

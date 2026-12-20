@@ -6,6 +6,24 @@ to **follow up** on afterwards.
 
 For first-time deployment, see [deployment-runbook.md](deployment-runbook.md).
 For how a paid call flows, see [paid-call-pricing.md](paid-call-pricing.md).
+For contract event schemas used by indexers, see [contract-events-schema.md](contract-events-schema.md).
+
+> [!WARNING]
+> **Do not handle real funds yet.** ZentrixPay is meant for Stellar testnet. Mainnet is
+> planned and gated by the [mainnet checklist](mainnet-deployment-checklist.md). Before you put
+> any deployment in front of real users, read
+> [Before handling real funds](../README.md#before-handling-real-funds) and the
+> [README Status table](../README.md#status). Open follow-ups are listed in
+> [stabilization-tracking.md](stabilization-tracking.md).
+
+| Incident                                                | Section                                                 |
+| ------------------------------------------------------- | ------------------------------------------------------- |
+| x402 facilitator unreachable or failing verify/settle   | [Facilitator down](#facilitator-down)                   |
+| Soroban/Stellar RPC slow or erroring                    | [Stellar RPC degraded](#stellar-rpc-degraded)           |
+| Postgres out of disk or connections                     | [Database full](#database-full)                         |
+| A provider's upstream is being abused through the proxy | [Upstream abuse](#upstream-abuse)                       |
+| A provider's API key or upstream secret leaked          | [Leaked provider key](#leaked-provider-key)             |
+| `UPSTREAM_SECRET_KEY` missing, changed or lost          | [Lost `UPSTREAM_SECRET_KEY`](#lost-upstream_secret_key) |
 
 ## Signals you have
 
@@ -30,6 +48,45 @@ select count(*) as calls,
 from api_calls
 where created_at > now() - interval '15 minutes';
 ```
+
+---
+
+## Request timeouts
+
+The gateway enforces a per-request deadline via `REQUEST_TIMEOUT_MS` (default: 30 000 ms). When a
+request runs past that limit — usually because a slow upstream, the Stellar RPC, or the facilitator
+is not responding — the middleware responds `503 { "error": "Request timeout" }` and sets a
+`Retry-After` header. The request is never charged.
+
+See `server/src/middleware/timeout.ts` for the implementation.
+
+**Detect**
+
+- `request_timeout` log events (pino, `level: "warn"`). Each entry includes `method`, `path`, and
+  `timeoutMs`. A sudden spike means something downstream is slow or stuck.
+- Rising `http_request_duration_seconds` histogram at `GET /metrics` — watch the p95/p99 buckets.
+- Callers report `503` responses with `Retry-After`.
+
+**Tune**
+
+| Variable             | Default | Notes                                                                                                                  |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `REQUEST_TIMEOUT_MS` | `30000` | Applies to every route. Lower it to shed load faster. Do not set it below the typical facilitator round-trip (~2–5 s). |
+
+Change the value in `server/.env` (or your hosting platform's environment config) and restart.
+
+**Alert**
+
+Add a Prometheus alert or a log-based alert on `request_timeout` events. A good threshold is
+more than five per minute sustained for two minutes on the same path, which points to a specific
+upstream or route being stuck rather than a transient spike.
+
+```promql
+rate(http_request_duration_seconds_count{status="503"}[5m]) > 0.1
+```
+
+If you are using a log aggregator (Datadog, Grafana Loki, Cloudwatch), filter on
+`event: "request_timeout"` and alert when the count per path exceeds your SLO budget.
 
 ---
 

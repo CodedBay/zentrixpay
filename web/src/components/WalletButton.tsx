@@ -1,38 +1,10 @@
-import React from "react";
+import React, { useCallback, useState } from "react";
 import type { WalletState } from "../hooks/useWalletConnection.js";
 
 interface Props {
   wallet: WalletState;
 }
 
-/** Maps known wallet error codes/messages to clearer, actionable copy. */
-function describeError(error: string): { message: string; hint?: string } {
-  const normalized = error.toLowerCase();
-
-  if (normalized.includes("not installed") || normalized.includes("missing") || normalized.includes("freighter")) {
-    return {
-      message: "Freighter wallet not detected",
-      hint: "Install the Freighter extension, then retry.",
-    };
-  }
-
-  if (normalized.includes("locked")) {
-    return {
-      message: "Freighter is locked",
-      hint: "Unlock Freighter and retry.",
-    };
-  }
-
-  if (normalized.includes("network")) {
-    return {
-      message: "Network changed",
-      hint: "Reconnect to refresh your session.",
-    };
-  }
-
-  return { message: error };
-}
-=======
 
 /** Truncates a Stellar address to G…XXXX for display. */
 function shortAddress(addr: string): string {
@@ -48,6 +20,30 @@ function shortAddress(addr: string): string {
  */
 export function WalletButton({ wallet }: Props) {
   const { status, address, error, connect, disconnect } = wallet;
+  const [pending, setPending] = useState<"connect" | "disconnect" | null>(null);
+
+  const handleConnect = useCallback(async () => {
+    if (pending) return;
+    setPending("connect");
+    try {
+      await connect();
+    } finally {
+      setPending(null);
+    }
+  }, [connect, pending]);
+
+  const handleDisconnect = useCallback(async () => {
+    if (pending) return;
+    setPending("disconnect");
+    try {
+      await disconnect();
+    } finally {
+      setPending(null);
+    }
+  }, [disconnect, pending]);
+
+  const isConnecting = pending === "connect";
+  const isDisconnecting = pending === "disconnect";
 
   if (status === "restoring") {
     return (
@@ -75,12 +71,20 @@ export function WalletButton({ wallet }: Props) {
 
         {/* Disconnect */}
         <button
-          onClick={disconnect}
+          onClick={handleDisconnect}
+          disabled={isDisconnecting}
+          aria-busy={isDisconnecting}
           aria-label="Disconnect wallet"
           title="Disconnect wallet"
-          className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
         >
-          Disconnect
+          {isDisconnecting && (
+            <span
+              aria-hidden="true"
+              className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+            />
+          )}
+          {isDisconnecting ? "Disconnecting…" : "Disconnect"}
         </button>
       </div>
     );
@@ -88,23 +92,32 @@ export function WalletButton({ wallet }: Props) {
 
   // disconnected or error
   const isError = status === "error" || Boolean(error);
-  const details = error ? describeError(error) : undefined;
 
   return (
     <div className="flex flex-col items-end gap-1">
       <button
-        onClick={connect}
-        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+        onClick={handleConnect}
+        disabled={isConnecting}
+        aria-busy={isConnecting}
+        aria-describedby={error ? "wallet-connect-error" : undefined}
+        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-indigo-500 dark:hover:bg-indigo-600"
       >
-        {isError ? "Retry connection" : "Connect wallet"}
+        {isConnecting && (
+          <span
+            aria-hidden="true"
+            className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+          />
+        )}
+        {isConnecting ? "Connecting…" : isError ? "Retry connection" : "Connect wallet"}
       </button>
-      {details && (
-        <div role="alert" className="max-w-xs text-right text-xs text-red-500 dark:text-red-400">
-          <p>{details.message}</p>
-          {details.hint && (
-            <p className="text-gray-500 dark:text-gray-400">{details.hint}</p>
-          )}
-        </div>
+      {error && (
+        <p
+          id="wallet-connect-error"
+          role="alert"
+          className="max-w-xs text-right text-xs leading-snug text-red-600 dark:text-red-400"
+        >
+          {error}
+        </p>
       )}
     </div>
   );
