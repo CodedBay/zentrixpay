@@ -51,6 +51,7 @@ export const ROUTE_AUTH_INVENTORY: Readonly<Record<string, RouteGuard>> = {
   "POST /apis/:id/test-upstream": "apiKey",
   "GET /apis/:id/stats": "apiKey",
   "GET /apis/:id/stats/time-series": "apiKey",
+  "GET /apis/:id/calls.csv": "apiKey",
 
   // Payer reads
   "GET /payers/:address/calls": "walletSignature",

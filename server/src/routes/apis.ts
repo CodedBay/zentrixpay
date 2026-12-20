@@ -13,7 +13,11 @@ import { requestSignatureAuth } from "../middleware/requestSignatureAuth.js";
 import { payeeSignatureAuth } from "../middleware/payeeSignatureAuth.js";
 import { walletSignatureAuth } from "../middleware/walletSignatureAuth.js";
 import { validate } from "../middleware/validate.js";
-import { publishIpRateLimit, publishWalletRateLimit } from "../middleware/rateLimiters.js";
+import {
+  publishIpRateLimit,
+  publishWalletRateLimit,
+  statsIpRateLimit,
+} from "../middleware/rateLimiters.js";
 import { ownershipVerifyRateLimit } from "../middleware/ownershipVerifyRateLimit.js";
 import { spendSignedApiCredit } from "../middleware/apiCreditSpend.js";
 import {
@@ -291,10 +295,14 @@ router.post(
   },
 );
 
+// Owner stats and call history (#328): only the publisher that owns the API can read
+// these. A missing/unknown x-api-key is 401; an API owned by someone else answers 404
+// (the same as a missing id) so API ids cannot be probed. See docs/stats-and-history-auth.md.
+//
 // GET /apis/:id/stats?from=&to=&limit=&offset= — call counts, revenue and paged call
 // history for one window (owner; archived APIs included). `from` is inclusive and
 // `to` exclusive; the same window applies to the totals and to recentCalls (#143).
-router.get("/apis/:id/stats", apiKeyAuth, async (req, res) => {
+router.get("/apis/:id/stats", statsIpRateLimit, apiKeyAuth, async (req, res) => {
   const query = apiStatsQuerySchema.safeParse(req.query);
   if (!query.success) {
     res.status(400).json({ error: query.error.format() });
@@ -309,6 +317,7 @@ router.get("/apis/:id/stats", apiKeyAuth, async (req, res) => {
       getApiStats(api.id, { from, to }),
       listRecentCalls(api.id, { from, to, limit, offset }),
     ]);
+    res.setHeader("Cache-Control", "private, no-store");
     res.json({
       apiId: api.id,
       archivedAt: api.archivedAt,
@@ -323,7 +332,7 @@ router.get("/apis/:id/stats", apiKeyAuth, async (req, res) => {
 });
 
 // GET /apis/:id/calls.csv?from&to — streamed CSV of the call history (owner only)
-router.get("/apis/:id/calls.csv", apiKeyAuth, async (req, res) => {
+router.get("/apis/:id/calls.csv", statsIpRateLimit, apiKeyAuth, async (req, res) => {
   const query = apiStatsQuerySchema.safeParse(req.query);
   if (!query.success) {
     res.status(400).json({ error: query.error.format() });
@@ -353,12 +362,13 @@ router.get("/apis/:id/calls.csv", apiKeyAuth, async (req, res) => {
 });
 
 // GET /apis/:id/stats/time-series?days=7|30|90 — per-day calls and revenue (owner)
-router.get("/apis/:id/stats/time-series", apiKeyAuth, async (req, res) => {
+router.get("/apis/:id/stats/time-series", statsIpRateLimit, apiKeyAuth, async (req, res) => {
   try {
     const api = await getOwnedApi(req.params.id as string, req.publisher!.id);
     const rawDays = Number(req.query.days);
     const days = [7, 30, 90].includes(rawDays) ? (rawDays as 7 | 30 | 90) : 30;
     const series = await getApiTimeSeries(api.id, days);
+    res.setHeader("Cache-Control", "private, no-store");
     res.json({ apiId: api.id, days, series });
   } catch (err) {
     sendServiceError(res, err);
@@ -368,7 +378,7 @@ router.get("/apis/:id/stats/time-series", apiKeyAuth, async (req, res) => {
 // GET /payers/:address/calls — receipts for the calls a wallet paid for (paged).
 // Signed by that wallet (X-Wallet-Timestamp + X-Wallet-Signature): call
 // history is private to the payer.
-router.get("/payers/:address/calls", walletSignatureAuth, async (req, res) => {
+router.get("/payers/:address/calls", statsIpRateLimit, walletSignatureAuth, async (req, res) => {
   const address = req.params.address as string;
   const query = payerCallsQuerySchema.safeParse(req.query);
   if (!query.success) {
@@ -377,6 +387,7 @@ router.get("/payers/:address/calls", walletSignatureAuth, async (req, res) => {
   }
   const { limit, offset } = query.data;
   const { calls, hasMore } = await listPayerCalls(address, { limit, offset });
+  res.setHeader("Cache-Control", "private, no-store");
   res.json({
     payer: address,
     calls,
@@ -388,11 +399,16 @@ router.get("/payers/:address/calls", walletSignatureAuth, async (req, res) => {
 
 // GET /payers/:address/entitlements — the wallet's active passes (API, expiry)
 // and prepaid credit balances per API. Signed by that wallet (#292).
-router.get("/payers/:address/entitlements", walletSignatureAuth, async (req, res) => {
-  const entitlements = await listPayerEntitlements(req.params.address as string);
-  res.setHeader("Cache-Control", "private, no-store");
-  res.json(entitlements);
-});
+router.get(
+  "/payers/:address/entitlements",
+  statsIpRateLimit,
+  walletSignatureAuth,
+  async (req, res) => {
+    const entitlements = await listPayerEntitlements(req.params.address as string);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(entitlements);
+  },
+);
 
 // ── Paid proxy ────────────────────────────────────────────────────────────────
 

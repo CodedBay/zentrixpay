@@ -21,6 +21,8 @@ import {
 import { useAsync } from "../hooks/useAsync.js";
 import type { WalletState } from "../hooks/useWalletConnection.js";
 import { ErrorBanner } from "./ErrorBanner.js";
+import { AuthErrorHelp } from "./AuthErrorHelp.js";
+import { isApiAuthError } from "../api/authErrors.js";
 import { STATS_PAGE_SIZE, buildStatsRange } from "../lib/statsRange.js";
 import {
   clearProviderKey,
@@ -629,10 +631,12 @@ export function StatsPanel({
   const [offset, setOffset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState(false);
 
   async function load(range: { from?: string; to?: string }, nextOffset: number) {
     setBusy(true);
     setError(null);
+    setAuthError(false);
     try {
       setStats(
         await fetchApiStats(apiKey, apiId, {
@@ -644,6 +648,7 @@ export function StatsPanel({
       setApplied(range);
       setOffset(nextOffset);
     } catch (err) {
+      setAuthError(isApiAuthError(err));
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
@@ -712,6 +717,7 @@ export function StatsPanel({
           {error}
         </p>
       )}
+      {error && authError && <AuthErrorHelp className="mb-2" />}
       <StatsView stats={stats} />
       {total > 0 && (
         <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
@@ -755,6 +761,7 @@ function ApiCard({
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState(false);
   const [price, setPrice] = useState(api.price);
   const [stats, setStats] = useState<ApiStats | null>(null);
   // Issue #278: pass length is edited in hours; the API stores milliseconds.
@@ -769,10 +776,12 @@ function ApiCard({
   async function run(label: string, action: () => Promise<OwnerApi | void>) {
     setBusy(label);
     setError(null);
+    setAuthError(false);
     try {
       const updated = await action();
       if (updated) onChanged(updated);
     } catch (err) {
+      setAuthError(isApiAuthError(err));
       setError(err instanceof Error ? err.message : `${label} failed`);
     } finally {
       setBusy(null);
@@ -940,6 +949,7 @@ function ApiCard({
           {error}
         </p>
       )}
+      {error && authError && <AuthErrorHelp className="mt-1" />}
       {stats && <StatsPanel apiKey={apiKey} apiId={api.id} initial={stats} />}
     </li>
   );
