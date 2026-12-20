@@ -8,6 +8,23 @@ For first-time deployment, see [deployment-runbook.md](deployment-runbook.md).
 For how a paid call flows, see [paid-call-pricing.md](paid-call-pricing.md).
 For contract event schemas used by indexers, see [contract-events-schema.md](contract-events-schema.md).
 
+> [!WARNING]
+> **Do not handle real funds yet.** ZentrixPay is meant for Stellar testnet. Mainnet is
+> planned and gated by the [mainnet checklist](mainnet-deployment-checklist.md). Before you put
+> any deployment in front of real users, read
+> [Before handling real funds](../README.md#before-handling-real-funds) and the
+> [README Status table](../README.md#status). Open follow-ups are listed in
+> [stabilization-tracking.md](stabilization-tracking.md).
+
+| Incident                                                | Section                                                 |
+| ------------------------------------------------------- | ------------------------------------------------------- |
+| x402 facilitator unreachable or failing verify/settle   | [Facilitator down](#facilitator-down)                   |
+| Soroban/Stellar RPC slow or erroring                    | [Stellar RPC degraded](#stellar-rpc-degraded)           |
+| Postgres out of disk or connections                     | [Database full](#database-full)                         |
+| A provider's upstream is being abused through the proxy | [Upstream abuse](#upstream-abuse)                       |
+| A provider's API key or upstream secret leaked          | [Leaked provider key](#leaked-provider-key)             |
+| `UPSTREAM_SECRET_KEY` missing, changed or lost          | [Lost `UPSTREAM_SECRET_KEY`](#lost-upstream_secret_key) |
+
 ## Signals you have
 
 | Signal                                                     | Where               | What it tells you                                              |
