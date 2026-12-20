@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   endpointsFromSpec,
   fetchOpenApiSpec,
@@ -8,6 +8,9 @@ import {
 import { useAsync } from "../hooks/useAsync.js";
 import { ErrorBanner } from "./ErrorBanner.js";
 
+// Manual visual regression checklist for this modal's UI states (loading, error,
+// long content): web/docs/api-detail-modal-visual-checklist.md — run it when
+// changing the modal's UI states until automated visual tests exist.
 interface Props {
   api: PublicApi;
   onTry: (api: PublicApi) => void;
@@ -70,16 +73,61 @@ export function ApiDetailModal({ api, onTry, onClose }: Props) {
       api.openapiUrl ? endpointsFromSpec(await fetchOpenApiSpec(api.openapiUrl, signal)) : [],
     [api.openapiUrl],
   );
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // Move focus into the dialog on open and restore it to the opener on close.
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+    return () => previous?.focus();
+  }, []);
+
+  // Escape closes; Tab and Shift+Tab stay inside the dialog.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = Array.from(
+        dialogRef.current?.querySelectorAll<HTMLElement>(
+          "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
+        ) ?? [],
+      );
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialogRef.current)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="api-detail-title"
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl dark:bg-gray-800">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="api-detail-title"
+        tabIndex={-1}
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl outline-none dark:bg-gray-800"
+      >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h2
@@ -115,7 +163,10 @@ export function ApiDetailModal({ api, onTry, onClose }: Props) {
 
         <h3 className="mb-1 font-semibold text-gray-900 dark:text-gray-100">Endpoints</h3>
         {status === "error" && (
-          <ErrorBanner message={error ?? "Failed to load endpoints"} onRetry={retry} />
+          <ErrorBanner
+            message={error ?? "Failed to load endpoints"}
+            onRetry={status === "loading" ? undefined : retry}
+          />
         )}
         {(status === "loading" || status === "idle") && !data && (
           <div className="h-24 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-700" />
@@ -146,9 +197,11 @@ export function ApiDetailModal({ api, onTry, onClose }: Props) {
         <div className="mt-4 flex justify-end">
           <button
             onClick={() => onTry(api)}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+            disabled={status === "loading" || status === "idle"}
+            aria-busy={status === "loading" || status === "idle"}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Try it
+            {status === "loading" || status === "idle" ? "Loading…" : "Try it"}
           </button>
         </div>
       </div>

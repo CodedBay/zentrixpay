@@ -7,6 +7,7 @@ import {
   expectedX402Network,
 } from "../lib/x402Buy.js";
 import { explorerTxUrl } from "../lib/stellarExplorer.js";
+import { describeCallError, describeHeaderError } from "../lib/callErrors.js";
 import type { HttpMethod, PublicApi } from "../api/apis.js";
 import {
   DEFAULT_REQUEST_CONTENT_TYPE,
@@ -58,6 +59,9 @@ export function TryItModal({ api, wallet, onClose }: Props) {
   const [result, setResult] = useState<CallResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const sendingRef = useRef(false);
+  const connectingRef = useRef(false);
 
   useEffect(() => {
     previousFocusRef.current = document.activeElement as HTMLElement;
@@ -103,8 +107,21 @@ export function TryItModal({ api, wallet, onClose }: Props) {
     );
   }
 
+  async function handleConnectWallet() {
+    if (connectingRef.current) return;
+    connectingRef.current = true;
+    setConnecting(true);
+    try {
+      await wallet.connect();
+    } finally {
+      connectingRef.current = false;
+      setConnecting(false);
+    }
+  }
+
   async function sendRequest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (sendingRef.current) return;
     setError(null);
     setResult(null);
     if (!wallet.address) {
@@ -119,8 +136,8 @@ export function TryItModal({ api, wallet, onClose }: Props) {
         if (header.name.trim()) parsed.set(header.name.trim(), header.value);
       }
       requestHeaders = Object.fromEntries(parsed.entries());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("try_it.header_invalid_error"));
+    } catch {
+      setError(describeHeaderError());
       return;
     }
 
@@ -131,6 +148,7 @@ export function TryItModal({ api, wallet, onClose }: Props) {
       return;
     }
 
+    sendingRef.current = true;
     setSending(true);
     try {
       const response = await callApi(api.proxyUrl, {
@@ -153,8 +171,9 @@ export function TryItModal({ api, wallet, onClose }: Props) {
         explorerUrl: transaction ? explorerTxUrl(transaction) : undefined,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("try_it.error_fallback"));
+      setError(describeCallError(err));
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
@@ -319,8 +338,14 @@ export function TryItModal({ api, wallet, onClose }: Props) {
           {wallet.status !== "connected" && (
             <div className="flex items-center justify-between gap-3 text-sm text-amber-700 dark:text-amber-300">
               <span>{wallet.error ?? t("try_it.connect_wallet_prompt")}</span>
-              <button type="button" onClick={() => void wallet.connect()} className="underline">
-                {t("try_it.connect_wallet_button")}
+              <button
+                type="button"
+                disabled={connecting}
+                aria-busy={connecting}
+                onClick={() => void handleConnectWallet()}
+                className="underline disabled:cursor-wait disabled:opacity-60"
+              >
+                {connecting ? "Connecting…" : t("try_it.connect_wallet_button")}
               </button>
             </div>
           )}
@@ -338,6 +363,7 @@ export function TryItModal({ api, wallet, onClose }: Props) {
             <button
               type="submit"
               disabled={sending}
+              aria-busy={sending}
               className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
             >
               {sending ? t("try_it.sending_button") : t("try_it.send_request_button")}

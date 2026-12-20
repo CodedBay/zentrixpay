@@ -82,3 +82,14 @@ provider time-series reaches back 90 days and popularity ranking 7 days.
 
 On-chain data (settlement transactions, receipts) is public and outside this
 policy.
+
+## Who can read call history
+
+| Endpoint                                                                            | Who may read it                     | Auth                                                               |
+| ----------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------ |
+| `GET /payers/:address/calls`, `GET /payers/:address/entitlements`                   | Only the wallet named in `:address` | `X-Wallet-Timestamp` + `X-Wallet-Signature`, signed by that wallet |
+| `GET /apis/:id/stats`, `GET /apis/:id/stats/time-series`, `GET /apis/:id/calls.csv` | Only the API's owner                | `x-api-key`                                                        |
+
+A request without a valid signature or key gets `401` with a generic error;
+no call data is returned. A payer's history is never readable by the provider
+through the payer endpoints, and one payer can never read another's.

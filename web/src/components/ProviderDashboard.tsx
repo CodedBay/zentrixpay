@@ -22,6 +22,8 @@ import {
 import { useAsync } from "../hooks/useAsync.js";
 import type { WalletState } from "../hooks/useWalletConnection.js";
 import { ErrorBanner } from "./ErrorBanner.js";
+import { AuthErrorHelp } from "./AuthErrorHelp.js";
+import { isApiAuthError } from "../api/authErrors.js";
 import { STATS_PAGE_SIZE, buildStatsRange } from "../lib/statsRange.js";
 import {
   clearProviderKey,
@@ -118,6 +120,7 @@ function ProviderAccess({
 
   async function register(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -201,9 +204,21 @@ function ProviderAccess({
             {error}
           </p>
         )}
-        <button className={primaryButton} disabled={busy}>
+        <button type="submit" className={primaryButton} disabled={busy}>
           {busy ? t("provider.registering_button") : t("provider.register_button")}
         </button>
+        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+          New to selling APIs?{" "}
+          <a
+            className="text-indigo-600 underline dark:text-indigo-400"
+            href="https://docs.zentrixpay.xyz/providers"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Read the provider docs
+          </a>{" "}
+          for pricing, ownership verification and payout details.
+        </p>
       </form>
 
       <form
@@ -229,7 +244,9 @@ function ProviderAccess({
           />
         </Field>
         <RememberKeyOption id="remember-pasted-key" checked={remember} onChange={setRemember} />
-        <button className={primaryButton}>{t("provider.open_dashboard_button")}</button>
+        <button type="submit" className={primaryButton} disabled={!pasted.trim()}>
+          {t("provider.open_dashboard_button")}
+        </button>
       </form>
     </div>
   );
@@ -256,6 +273,7 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -392,7 +410,7 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
           {error}
         </p>
       )}
-      <button className={primaryButton} disabled={busy || methods.length === 0}>
+      <button type="submit" className={primaryButton} disabled={busy || methods.length === 0}>
         {busy ? t("provider.register_api_busy") : t("provider.register_api_submit")}
       </button>
     </form>
@@ -557,7 +575,12 @@ function OwnershipInstructions({
         </div>
       )}
 
-      <button className={secondaryButton} disabled={busy !== null} onClick={onVerify}>
+      <button
+        type="button"
+        className={secondaryButton}
+        disabled={busy !== null}
+        onClick={onVerify}
+      >
         {busy === "Verify" ? t("provider.verifying_button") : t("provider.verify_button")}
       </button>
     </div>
@@ -641,11 +664,14 @@ export function StatsPanel({
   const [offset, setOffset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState(false);
   const { t } = useTranslation();
 
   async function load(range: { from?: string; to?: string }, nextOffset: number) {
+    if (busy) return;
     setBusy(true);
     setError(null);
+    setAuthError(false);
     try {
       setStats(
         await fetchApiStats(apiKey, apiId, {
@@ -657,6 +683,7 @@ export function StatsPanel({
       setApplied(range);
       setOffset(nextOffset);
     } catch (err) {
+      setAuthError(isApiAuthError(err));
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
@@ -725,6 +752,7 @@ export function StatsPanel({
           {error}
         </p>
       )}
+      {error && authError && <AuthErrorHelp className="mb-2" />}
       <StatsView stats={stats} />
       {total > 0 && (
         <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
@@ -755,6 +783,62 @@ export function StatsPanel({
   );
 }
 
+function ConfirmDialog({
+  title,
+  message,
+  confirmLabel,
+  cancelLabel = "Cancel",
+  busy = false,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-dialog-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    >
+      <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-lg dark:bg-gray-800">
+        <h3
+          id="confirm-dialog-title"
+          className="mb-2 text-base font-semibold text-gray-900 dark:text-gray-100"
+        >
+          {title}
+        </h3>
+        <p className="mb-4 text-sm text-gray-600 dark:text-gray-300">{message}</p>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            className={secondaryButton}
+            onClick={onCancel}
+            disabled={busy}
+            autoFocus
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
+            onClick={onConfirm}
+            disabled={busy}
+          >
+            {busy ? "Working…" : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ApiCard({
   api,
   apiKey,
@@ -769,8 +853,10 @@ function ApiCard({
   const { t } = useTranslation();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState(false);
   const [price, setPrice] = useState(api.price);
   const [stats, setStats] = useState<ApiStats | null>(null);
+  const [confirmUnlist, setConfirmUnlist] = useState(false);
   // Issue #278: pass length is edited in hours; the API stores milliseconds.
   const savedPassHours = Math.round((api.passDurationMs ?? 3_600_000) / 3_600_000);
   const [passHours, setPassHours] = useState(String(savedPassHours));
@@ -781,12 +867,15 @@ function ApiCard({
     passHoursValue <= PASS_DURATION_MAX_HOURS;
 
   async function run(label: string, action: () => Promise<OwnerApi | void>) {
+    if (busy !== null) return;
     setBusy(label);
     setError(null);
+    setAuthError(false);
     try {
       const updated = await action();
       if (updated) onChanged(updated);
     } catch (err) {
+      setAuthError(isApiAuthError(err));
       setError(err instanceof Error ? err.message : `${label} failed`);
     } finally {
       setBusy(null);
@@ -874,6 +963,7 @@ function ApiCard({
           />
         </div>
         <button
+          type="button"
           className={secondaryButton}
           disabled={busy !== null || price === api.price}
           onClick={() => run("Save price", () => updateApi(apiKey, api.id, { price }))}
@@ -915,6 +1005,7 @@ function ApiCard({
               </p>
             </div>
             <button
+              type="button"
               className={secondaryButton}
               disabled={busy !== null || !passHoursValid || passHoursValue === savedPassHours}
               onClick={() =>
@@ -931,14 +1022,26 @@ function ApiCard({
         )}
         {api.ownershipVerified && (
           <button
+            type="button"
             className={secondaryButton}
             disabled={busy !== null}
-            onClick={() => run("Listing", () => updateApi(apiKey, api.id, { listed: !api.listed }))}
+            onClick={() => {
+              if (api.listed) {
+                setConfirmUnlist(true);
+              } else {
+                void run("Listing", () => updateApi(apiKey, api.id, { listed: true }));
+              }
+            }}
           >
-            {api.listed ? t("provider.unlist_button") : t("provider.list_button")}
+            {busy === "Listing"
+              ? t("provider.saving_price_button")
+              : api.listed
+                ? t("provider.unlist_button")
+                : t("provider.list_button")}
           </button>
         )}
         <button
+          type="button"
           className={secondaryButton}
           disabled={busy !== null}
           onClick={() =>
@@ -956,6 +1059,7 @@ function ApiCard({
               : t("provider.stats_button")}
         </button>
         <button
+          type="button"
           className={secondaryButton}
           disabled={busy !== null}
           onClick={() => run("Export", () => downloadApiCallsCsv(apiKey, api.id))}
@@ -971,7 +1075,21 @@ function ApiCard({
           {error}
         </p>
       )}
+      {error && authError && <AuthErrorHelp className="mt-1" />}
       {stats && <StatsPanel apiKey={apiKey} apiId={api.id} initial={stats} />}
+      {confirmUnlist && (
+        <ConfirmDialog
+          title={`Unlist ${api.name}?`}
+          message="Unlisting removes this API from the public marketplace. Existing callers using the proxy URL will no longer find it in listings. You can list it again at any time."
+          confirmLabel="Unlist API"
+          busy={busy !== null}
+          onCancel={() => setConfirmUnlist(false)}
+          onConfirm={() => {
+            setConfirmUnlist(false);
+            void run("Listing", () => updateApi(apiKey, api.id, { listed: false }));
+          }}
+        />
+      )}
     </li>
   );
 }
@@ -986,9 +1104,11 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
   const [range, setRange] = useState<{ from?: string; to?: string }>({});
   const [summary, setSummary] = useState<PayoutSummary | null>(null);
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function load(next: { from?: string; to?: string }) {
+    if (loading) return;
     setLoading(true);
     setError(null);
     try {
@@ -1002,11 +1122,15 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
   }
 
   async function exportCsv() {
+    if (exporting) return;
+    setExporting(true);
     setError(null);
     try {
       await downloadPayoutsCsv(apiKey, range);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("provider.payouts_export_error"));
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -1039,8 +1163,9 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
             />
           </label>
           <button
+            type="button"
             className={secondaryButton}
-            disabled={loading}
+            disabled={loading || exporting}
             onClick={() =>
               load({
                 from: from || undefined,
@@ -1050,13 +1175,35 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
           >
             {loading ? t("provider.loading_stats_button") : t("provider.payouts_load_button")}
           </button>
-          <button className={secondaryButton} disabled={!summary} onClick={exportCsv}>
-            {t("provider.payouts_export_csv_button")}
+          <button
+            type="button"
+            className={secondaryButton}
+            disabled={!summary || loading || exporting}
+            onClick={exportCsv}
+          >
+            {exporting ? t("provider.exporting_button") : t("provider.payouts_export_csv_button")}
           </button>
         </div>
       </div>
 
-      {error && <ErrorBanner message={error} />}
+      {error && <ErrorBanner message={error} onRetry={() => void load(range)} />}
+
+      {loading && !summary && (
+        <div role="status" aria-live="polite" aria-label="Loading payouts">
+          <span className="sr-only">Loading payouts…</span>
+          <div aria-hidden="true" className="animate-pulse space-y-2">
+            <div className="h-4 w-1/2 rounded bg-gray-200 dark:bg-gray-700" />
+            <div className="h-4 w-full rounded bg-gray-200 dark:bg-gray-700" />
+            <div className="h-4 w-full rounded bg-gray-200 dark:bg-gray-700" />
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && !summary && (
+        <p className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+          Choose a date range and select Load to see revenue by payee wallet.
+        </p>
+      )}
 
       {summary && (
         <div className="overflow-x-auto">
@@ -1123,6 +1270,7 @@ export function ProviderDashboard({
   const [showForm, setShowForm] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [local, setLocal] = useState<Record<string, OwnerApi>>({});
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   const { status, data, error, retry } = useAsync<OwnerApi[] | null>(
     (_signal) => (apiKey ? fetchMyApis(apiKey) : Promise.resolve(null)),
@@ -1155,10 +1303,20 @@ export function ProviderDashboard({
           {remembered ? t("provider.key_remembered_hint") : t("provider.key_session_hint")}
         </p>
         <div className="flex gap-2">
-          <button className={primaryButton} onClick={() => setShowForm((v) => !v)}>
+          <button
+            type="button"
+            className={primaryButton}
+            disabled={status === "loading"}
+            onClick={() => setShowForm((v) => !v)}
+          >
             {showForm ? t("provider.cancel_button") : t("provider.register_api_button")}
           </button>
-          <button className={secondaryButton} onClick={() => changeKey(null)}>
+          <button
+            type="button"
+            className={secondaryButton}
+            disabled={status === "loading"}
+            onClick={() => setConfirmSignOut(true)}
+          >
             {t("provider.sign_out_button")}
           </button>
         </div>
@@ -1174,14 +1332,62 @@ export function ProviderDashboard({
         />
       )}
 
+      {status === "loading" && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Loading your APIs"
+          className="flex flex-col gap-4"
+        >
+          <span className="sr-only">Loading your APIs…</span>
+          {[0, 1].map((i) => (
+            <div
+              key={i}
+              aria-hidden="true"
+              className={`${card} animate-pulse`}
+            >
+              <div className="mb-3 h-5 w-1/3 rounded bg-gray-200 dark:bg-gray-700" />
+              <div className="mb-2 h-3 w-2/3 rounded bg-gray-200 dark:bg-gray-700" />
+              <div className="mb-2 h-3 w-1/2 rounded bg-gray-200 dark:bg-gray-700" />
+              <div className="h-8 w-40 rounded bg-gray-200 dark:bg-gray-700" />
+            </div>
+          ))}
+        </div>
+      )}
+
       {status === "error" && (
         <ErrorBanner message={error ?? t("provider.load_apis_error")} onRetry={retry} />
       )}
 
       {data && apis.length === 0 && !showForm && (
-        <p className="rounded-xl border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
-          {t("provider.no_apis")}
-        </p>
+        <div className="rounded-xl border border-dashed border-gray-300 p-8 text-center dark:border-gray-700">
+          <h3 className="mb-1 font-semibold text-gray-900 dark:text-gray-100">
+            {t("provider.no_apis")}
+          </h3>
+          <p className="mx-auto mb-4 max-w-md text-sm text-gray-500 dark:text-gray-400">
+            Register your first API to start selling it per call. You will verify ownership of the
+            upstream URL before it can be listed, and payments in USDC go straight to your Stellar
+            wallet.
+          </p>
+          <ol className="mx-auto mb-5 max-w-md list-decimal space-y-1 text-left text-sm text-gray-600 dark:text-gray-300">
+            <li>Register an API with its upstream URL and price per call.</li>
+            <li>Serve the verification file at your upstream to prove ownership.</li>
+            <li>List the API so callers can discover and pay for it.</li>
+          </ol>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button className={primaryButton} onClick={() => setShowForm(true)}>
+              {t("provider.register_api_button")}
+            </button>
+            <a
+              className={secondaryButton}
+              href="https://docs.zentrixpay.xyz/providers"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Read provider docs
+            </a>
+          </div>
+        </div>
       )}
 
       <PayoutsPanel apiKey={apiKey} />
@@ -1198,6 +1404,19 @@ export function ProviderDashboard({
             />
           ))}
         </ul>
+      )}
+
+      {confirmSignOut && (
+        <ConfirmDialog
+          title="Sign out of provider dashboard?"
+          message="You will need your provider API key to sign back in. If you did not save it, you will lose access to managing your APIs."
+          confirmLabel="Sign out"
+          onCancel={() => setConfirmSignOut(false)}
+          onConfirm={() => {
+            setConfirmSignOut(false);
+            changeKey(null);
+          }}
+        />
       )}
     </section>
   );

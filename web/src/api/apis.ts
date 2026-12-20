@@ -1,4 +1,6 @@
+import { ApiAuthError, isAuthStatus } from "./authErrors.js";
 import { signedPublisherFetch } from "./requestSignature.js";
+import { errorText } from "../lib/apiErrors.js";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
 
@@ -131,29 +133,29 @@ export interface RegisteredPublisher {
   apiKey: string;
 }
 
-/** Turn a server error body (string or zod format tree) into one readable line. */
-function errorText(body: unknown, status: number): string {
-  const error = (body as { error?: unknown } | null)?.error;
-  if (typeof error === "string") return error;
-  if (error && typeof error === "object") {
-    const messages: string[] = [];
-    const walk = (node: unknown, path: string) => {
-      if (!node || typeof node !== "object") return;
-      const errs = (node as { _errors?: string[] })._errors;
-      if (errs?.length) messages.push(path ? `${path}: ${errs.join(", ")}` : errs.join(", "));
-      for (const [k, v] of Object.entries(node))
-        if (k !== "_errors") walk(v, path ? `${path}.${k}` : k);
-    };
-    walk(error, "");
-    if (messages.length) return messages.join("; ");
-  }
-  return `Request failed (HTTP ${status})`;
-}
-
 async function readJson<T>(res: Response): Promise<T> {
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(errorText(body, res.status));
   return body as T;
+}
+
+/**
+ * Like readJson, for owner-only stats and call-history reads (#328, #330): a 401/403
+ * becomes an ApiAuthError that tells the provider how to recover. An API owned by
+ * someone else answers 404, which stays a plain "API not found" error.
+ */
+async function readOwnerJson<T>(res: Response): Promise<T> {
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (isAuthStatus(res.status)) throw ownerAuthError(body, res.status);
+    throw new Error(errorText(body, res.status));
+  }
+  return body as T;
+}
+
+function ownerAuthError(body: unknown, status: 401 | 403): ApiAuthError {
+  const error = (body as { error?: unknown } | null)?.error;
+  return new ApiAuthError(status, "apiKey", typeof error === "string" ? error : null);
 }
 
 export async function fetchApis(
@@ -242,7 +244,11 @@ export async function fetchPayouts(
 /** Fetch an owner-only CSV endpoint and save it, authenticated like other owner requests. */
 export async function downloadCsv(apiKey: string, path: string, filename: string): Promise<void> {
   const res = await signedPublisherFetch(absolute(path), apiKey);
-  if (!res.ok) throw new Error(errorText(await res.json().catch(() => null), res.status));
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    if (isAuthStatus(res.status)) throw ownerAuthError(body, res.status);
+    throw new Error(errorText(body, res.status));
+  }
   const url = URL.createObjectURL(await res.blob());
   const link = document.createElement("a");
   link.href = url;
@@ -313,7 +319,7 @@ export async function fetchApiStats(
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.offset !== undefined) params.set("offset", String(query.offset));
   const qs = params.toString();
-  return readJson(
+  return readOwnerJson(
     await signedPublisherFetch(absolute(`/apis/${id}/stats${qs ? `?${qs}` : ""}`), apiKey),
   );
 }
@@ -335,7 +341,7 @@ export async function fetchApiTimeSeries(
   id: string,
   days: 7 | 30 | 90,
 ): Promise<ApiTimeSeries> {
-  return readJson(
+  return readOwnerJson(
     await signedPublisherFetch(absolute(`/apis/${id}/stats/time-series?days=${days}`), apiKey),
   );
 }

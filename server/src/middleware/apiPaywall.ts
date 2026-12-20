@@ -8,6 +8,7 @@ import { config } from "../config.js";
 import { paymentHeader, payerFromPayment } from "../lib/payer.js";
 import { verifiedPayerFromRequest } from "../lib/payerAccessProof.js";
 import { sharedX402ResourceServer } from "../lib/x402.js";
+import { runWithPaymentLogContext } from "../lib/settlementLog.js";
 import { logger } from "../lib/logger.js";
 
 type ApiRow = typeof apis.$inferSelect;
@@ -58,7 +59,8 @@ function buildMiddleware(api: ApiRow, options: ResolvedPaywallOptions) {
         ...(options.category !== undefined && { category: options.category }),
       });
 
-      return middleware(req, res, next);
+      // Facilitator verify/settle logs started by this call carry its apiId (#419).
+      return runWithPaymentLogContext(api.id, () => middleware(req, res, next));
     } catch (err) {
       return next(err);
     }
@@ -178,8 +180,8 @@ export function resolveApiPrice(
  *  3. Active pass (#30) — payer bought a time-limited pass; skip paywall.
  *  4. Free quota (#32)  — payer is within the provider's daily free-call
  *     allowance; consume one free call and skip paywall.
- *  Steps 1, 3 and 4 only use a wallet whose control is proven by a valid
- *  signature (#276); see lib/payerAccessProof.ts.
+ *  Steps 1, 3 and 4 only use a wallet whose control is proven by a signed
+ *  X-Access-* request (#276, #326); see lib/payerAccessProof.ts.
  *  5. Otherwise         — fall through to the normal x402 paywall.
  */
 export async function checkPayerAccess(
@@ -194,11 +196,11 @@ export async function checkPayerAccess(
     return;
   }
 
-  // Only a wallet the caller has proven control of (a signed X-Access-*
-  // request or a signed x402 payment) can use a pass or free quota (#276).
-  // A payment header that merely names a wallet is ignored here: addresses
-  // are public, so trusting one would let anyone ride on a pass holder's pass
-  // or mint fresh free quota with made-up addresses.
+  // Only a wallet the caller has proven control of with a signed X-Access-*
+  // request can use a pass or free quota (#276, #326). Payment headers are
+  // ignored here: they are not verified or settled when a pass or free call
+  // skips the paywall, so trusting one (even a signed one) would let a forged
+  // or replayed header ride on a pass holder's pass or mint free quota.
   const proof = verifiedPayerFromRequest(req, String(api.id));
   if (!proof.ok && proof.reason === "invalid") {
     res.status(401).json({ error: `Invalid access signature: ${proof.error}` });
