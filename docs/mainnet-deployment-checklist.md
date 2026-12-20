@@ -43,6 +43,7 @@
 ## 5. Rate limits and resource caps
 
 - [ ] `RATE_LIMIT_VERIFY_IP_MAX` and wallet-based limits are sized for expected mainnet traffic.
+- [ ] `RATE_LIMIT_STATS_IP_MAX` is sized for provider dashboards and payer history polling (see section 9).
 - [ ] `PROXY_MAX_RESPONSE_BYTES` and per-API `maxResponseBytes` are reviewed.
 - [ ] `PROXY_MAX_REQUEST_BODY` is appropriate (default 5 MB).
 
@@ -69,7 +70,61 @@
 - [ ] `WEB_APP_URL` uses `https://`.
 - [ ] Secret scanning (gitleaks) passes on the final commit: `make secrets-scan`.
 
-## 9. Final smoke test
+## 9. Paid access and private data
+
+Run these against the deployed instance before launch. They check the paid-access
+and access-control fixes until the tracking issues are fully closed:
+[#275](https://github.com/anitajordan22244-afk/zentrixpay/issues/275),
+[#276](https://github.com/anitajordan22244-afk/zentrixpay/issues/276),
+[#277](https://github.com/anitajordan22244-afk/zentrixpay/issues/277),
+[#281](https://github.com/anitajordan22244-afk/zentrixpay/issues/281),
+[#328](https://github.com/anitajordan22244-afk/zentrixpay/issues/328).
+Use a test API you own (`$API_ID`, `$API_KEY`), a second publisher's key (`$OTHER_KEY`),
+and any payer wallet (`$PAYER`).
+
+### Payment proof for passes, credits and free quota
+
+- [ ] **Forged pass purchase is refused.** `POST $BASE/api/$API_ID/pass` with a made-up
+      `X-Payment` header returns `402`. No row is added to `api_passes`.
+- [ ] **A pass holder's address alone does not skip payment.** Give a wallet an active pass.
+      A request that only names that wallet in an unsigned or unsettled payment header gets
+      `402`. The upstream sees no request.
+- [ ] **Free daily quota needs proof of wallet control.** On an API with
+      `freeCallsPerDay > 0`, a call that claims a random address without a valid payment
+      signature gets `402`. The quota counter for that address does not change.
+- [ ] **Credit spends cannot be replayed.** Repeat the same signed credit-spend request
+      (`X-ZentrixPay-Use-Credits` with the same nonce): the balance goes down by one only,
+      and the repeat is refused. Send the same signature to a different path: it is refused.
+- [ ] **Passes and credits come from settled payments only.** Every new `api_passes` row
+      has a `tx_hash` you can find on Stellar Expert. Every `purchase` entry in
+      `api_credit_ledger` has a `reference` that matches a settled payment.
+- [ ] `server/src/paywall.security.test.ts` passes on the commit you deploy.
+
+### Provider stats and payer history access control
+
+- [ ] **Stats need a key:**
+      `curl -i $BASE/apis/$API_ID/stats` and `…/stats/time-series` return `401`.
+- [ ] **Stats are owner-only:**
+      `curl -i $BASE/apis/$API_ID/stats -H "x-api-key: $OTHER_KEY"` returns `404`
+      (not `200`, and not data). The same goes for `…/stats/time-series` and `…/calls.csv`.
+- [ ] **The owner can still read:** the same requests with `$API_KEY` return `200`,
+      with `Cache-Control: private, no-store`.
+- [ ] **The old root path is gone:** `curl -i $BASE/$API_ID/stats` returns `404`.
+- [ ] **Payer history needs the payer's signature:**
+      `curl -i $BASE/payers/$PAYER/calls` and `…/entitlements` return `401`.
+      A signature from a different wallet also returns `401` (`does not match the wallet`).
+- [ ] **Rate limits are set:** `RATE_LIMIT_STATS_IP_MAX` / `RATE_LIMIT_STATS_IP_WINDOW_MS`
+      are sized for your dashboard traffic. `REDIS_URL` is set when you run more than one
+      instance, so all instances share the limit.
+- [ ] **No shared cache keeps private data:** your CDN or reverse proxy does not cache
+      `/apis/*/stats*`, `/apis/*/calls.csv` or `/payers/*`.
+- [ ] `server/src/routes/routeAuthInventory.test.ts` passes: every route has its declared guard.
+- [ ] The web dashboard shows a clear sign-in message (not a blank panel) when the provider
+      key is wrong. The caller "Access" view does the same when the wallet signature is refused.
+
+See [Stats and history auth](stats-and-history-auth.md) for the full access rules and error codes.
+
+## 10. Final smoke test
 
 - [ ] `pnpm --filter @zentrixpay/server test:e2e:mainnet` passes (or the equivalent
       mainnet smoke script).

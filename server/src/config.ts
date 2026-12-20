@@ -67,6 +67,10 @@ const envSchema = z.object({
   // Public publisher registration (POST /publishers), limited per client IP.
   RATE_LIMIT_REGISTER_IP_MAX: z.coerce.number().int().min(1).default(5),
   RATE_LIMIT_REGISTER_IP_WINDOW_MS: z.coerce.number().int().positive().default(3_600_000),
+  // Owner stats and call-history reads (GET /apis/:id/stats*, /apis/:id/calls.csv)
+  // and payer reads (GET /payers/:address/*), limited per client IP (#328).
+  RATE_LIMIT_STATS_IP_MAX: z.coerce.number().int().min(1).default(120),
+  RATE_LIMIT_STATS_IP_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
 
   // Optional Redis URL for a shared sliding-window rate-limit store (multi-instance).
   REDIS_URL: z.string().url().optional(),

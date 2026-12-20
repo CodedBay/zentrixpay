@@ -158,6 +158,9 @@ Archived APIs are hidden everywhere but keep their call history.
 
 ### Per-API stats
 
+Owner only: the key must belong to the publisher that owns `$API_ID`. Another publisher's
+API answers `404`. See [Stats and history auth](stats-and-history-auth.md).
+
 ```bash
 curl -s $BASE/apis/$API_ID/stats -H "x-api-key: $API_KEY" | jq .
 curl -s "$BASE/apis/$API_ID/stats/time-series?days=30" -H "x-api-key: $API_KEY" | jq .
@@ -209,6 +212,12 @@ The preview response is `{ "groups": [{ "key", "name", "serverUrl", "tags", "ope
 
 ### Receipts for a payer
 
+Call history is private to the payer wallet. Sign the wallet-auth challenge with that
+wallet and send the signature with its timestamp. Without them the server returns `401`. The challenge
+format is in [Stats and history auth](stats-and-history-auth.md#payer-endpoints-wallet-signature).
+
 ```bash
-curl -s "$BASE/payers/<G...address>/calls?limit=20" | jq .
+curl -s "$BASE/payers/<G...address>/calls?limit=20" \
+  -H "X-Wallet-Timestamp: $TS" \
+  -H "X-Wallet-Signature: $SIG" | jq .
 ```
