@@ -37,6 +37,8 @@ export const publishers = pgTable("publishers", {
   email: text("email").notNull().unique(),
   walletAddress: text("wallet_address").notNull(),
   apiKeyHash: text("api_key_hash").notNull(),
+  // #470: true stops listing/ownership notification emails to this provider.
+  notificationsOptOut: boolean("notifications_opt_out").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

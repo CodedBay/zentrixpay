@@ -1,10 +1,14 @@
 import { Router, type Router as RouterType } from "express";
 import { apiKeyAuth } from "../middleware/apiKeyAuth.js";
 import { validate } from "../middleware/validate.js";
-import { publisherRegisterSchema } from "../schemas/requests.js";
+import { publisherRegisterSchema, publisherUpdateSchema } from "../schemas/requests.js";
 import { requestSignatureAuth } from "../middleware/requestSignatureAuth.js";
 import { registerIpRateLimit } from "../middleware/rateLimiters.js";
-import { registerPublisher, rotatePublisherKey } from "../services/publisherService.js";
+import {
+  registerPublisher,
+  rotatePublisherKey,
+  setNotificationsOptOut,
+} from "../services/publisherService.js";
 import { getPublisherAnalytics, getPublisherPayouts } from "../services/apiService.js";
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.js";
@@ -69,9 +73,33 @@ router.get("/publishers/me", apiKeyAuth, async (req, res) => {
     name: pub.name,
     email: pub.email,
     walletAddress: pub.walletAddress,
+    notificationsOptOut: pub.notificationsOptOut,
     createdAt: pub.createdAt,
   });
 });
+
+// PATCH /publishers/me — update preferences, e.g. opt out of notification emails (authenticated)
+router.patch(
+  "/publishers/me",
+  apiKeyAuth,
+  requestSignatureAuth,
+  validate(publisherUpdateSchema),
+  async (req, res) => {
+    const pub = await setNotificationsOptOut(req.publisher!.id, req.body.notificationsOptOut);
+    if (!pub) {
+      res.status(404).json({ error: "Publisher not found" });
+      return;
+    }
+    res.json({
+      id: pub.id,
+      name: pub.name,
+      email: pub.email,
+      walletAddress: pub.walletAddress,
+      notificationsOptOut: pub.notificationsOptOut,
+      createdAt: pub.createdAt,
+    });
+  },
+);
 
 // POST /publishers/me/rotate-key — issue a new API key and invalidate the old one (authenticated)
 router.post("/publishers/me/rotate-key", apiKeyAuth, requestSignatureAuth, async (req, res) => {
