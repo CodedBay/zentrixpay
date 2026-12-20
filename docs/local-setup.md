@@ -75,3 +75,76 @@ When testing against an upstream on your own machine, set `PROXY_ALLOW_PRIVATE_U
 
 - **Wallet connection issues:** [Wallet Connection Troubleshooting](wallet-connection-troubleshooting.md)
 - **x402 payment or signing failures:** [x402 Payment Troubleshooting](x402-payment-troubleshooting.md)
+
+---
+
+## Common tasks cheat sheet
+
+### pnpm scripts
+
+| Command              | What it does                                                                  |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `pnpm install`       | Install all workspace dependencies                                            |
+| `make dev`           | Start the server (`:4021`) and web app (`:5173`) in watch mode                |
+| `make migrate`       | Apply pending database migrations                                             |
+| `pnpm mock-upstream` | Start the local mock upstream on `:8787` (echo, slow, large, error endpoints) |
+| `pnpm seed`          | Seed a demo publisher and four APIs (idempotent)                              |
+| `pnpm test`          | Run all unit tests across the monorepo                                        |
+| `pnpm lint`          | Lint all TypeScript packages                                                  |
+| `pnpm typecheck`     | Type-check all TypeScript packages                                            |
+| `pnpm build`         | Build every package for production                                            |
+
+### Default ports
+
+| Service          | Port |
+| ---------------- | ---- |
+| Gateway server   | 4021 |
+| Web app (Vite)   | 5173 |
+| Mock upstream    | 8787 |
+| Postgres (local) | 5432 |
+
+### Quick health checks
+
+```bash
+# Is the server up?
+curl -s http://localhost:4021/health
+
+# Is the database and RPC ready?
+curl -s http://localhost:4021/health/ready
+
+# Prometheus metrics
+curl -s http://localhost:4021/metrics | grep http_request
+```
+
+### Useful one-liners
+
+```bash
+# Reset and re-seed the database (dev only)
+make migrate && pnpm seed
+
+# Tail server logs with jq (pino JSON)
+pnpm dev:server | pino-pretty
+
+# Generate a valid UPSTREAM_SECRET_KEY
+openssl rand -hex 32
+
+# Check which pnpm workspaces exist
+pnpm ls -r --depth 0
+
+# Run tests for a single package
+pnpm --filter server test
+pnpm --filter web test
+pnpm --filter mcp test
+```
+
+### Troubleshooting tips
+
+- **Port already in use:** run `lsof -ti:4021 | xargs kill` (or `:5173`) to free the port.
+- **`PROXY_ALLOW_PRIVATE_UPSTREAMS` needed:** when seeded APIs target `127.0.0.1`, the gateway
+  blocks them by default. Set `PROXY_ALLOW_PRIVATE_UPSTREAMS=true` in `server/.env`.
+- **Migration fails with "relation already exists":** the migrations are idempotent; `make migrate`
+  can be re-run safely. If a migration truly conflicts, check `select * from drizzle.__drizzle_migrations` to see which ones have been applied.
+- **Web app shows stale data:** Vite's dev server hot-reloads automatically, but if something looks
+  wrong, stop the process and re-run `make dev`.
+- **Freighter extension not detected:** make sure the extension is installed in the browser used to
+  open `:5173` and that it is unlocked. See [Wallet Connection Troubleshooting](wallet-connection-troubleshooting.md).
