@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   HTTP_METHODS,
   createApi,
@@ -77,6 +78,7 @@ function RememberKeyOption({
   checked: boolean;
   onChange: (remember: boolean) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="mb-4">
       <label
@@ -90,11 +92,10 @@ function RememberKeyOption({
           onChange={(e) => onChange(e.target.checked)}
           aria-describedby={`${id}-hint`}
         />
-        Remember this key on this device
+        {t("provider.remember_key_label")}
       </label>
       <p id={`${id}-hint`} className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-        By default the key is kept only for this browser tab and forgotten when it closes. Only tick
-        this on a device you trust — a remembered key stays until you sign out.
+        {t("provider.remember_key_hint")}
       </p>
     </div>
   );
@@ -115,6 +116,7 @@ function ProviderAccess({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
+  const { t } = useTranslation();
 
   async function register(e: React.FormEvent) {
     e.preventDefault();
@@ -129,7 +131,7 @@ function ProviderAccess({
       });
       setNewKey(publisher.apiKey);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed");
+      setError(err instanceof Error ? err.message : t("provider.registration_failed"));
     } finally {
       setBusy(false);
     }
@@ -139,17 +141,17 @@ function ProviderAccess({
     return (
       <div className={card}>
         <h3 className="mb-2 font-semibold text-gray-900 dark:text-gray-100">
-          Your provider API key
+          {t("provider.new_key_heading")}
         </h3>
         <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">
-          This is shown only once. Save it somewhere safe — you need it to manage your APIs.
+          {t("provider.new_key_warning")}
         </p>
         <code className="mb-4 block break-all rounded-lg bg-gray-100 p-3 text-xs dark:bg-gray-900 dark:text-gray-100">
           {newKey}
         </code>
         <RememberKeyOption id="remember-new-key" checked={remember} onChange={setRemember} />
         <button className={primaryButton} onClick={() => onKey(newKey, remember)}>
-          I saved it — continue
+          {t("provider.new_key_continue")}
         </button>
       </div>
     );
@@ -158,11 +160,13 @@ function ProviderAccess({
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <form className={card} onSubmit={register}>
-        <h3 className="mb-1 font-semibold text-gray-900 dark:text-gray-100">Become a provider</h3>
+        <h3 className="mb-1 font-semibold text-gray-900 dark:text-gray-100">
+          {t("provider.become_provider_heading")}
+        </h3>
         <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
-          Sell your API per call. Payments in USDC go straight to your Stellar wallet.
+          {t("provider.become_provider_description")}
         </p>
-        <Field label="Name" htmlFor="pub-name">
+        <Field label={t("provider.name_label")} htmlFor="pub-name">
           <input
             id="pub-name"
             required
@@ -171,7 +175,7 @@ function ProviderAccess({
             className={inputClass}
           />
         </Field>
-        <Field label="Email" htmlFor="pub-email">
+        <Field label={t("provider.email_label")} htmlFor="pub-email">
           <input
             id="pub-email"
             type="email"
@@ -182,9 +186,9 @@ function ProviderAccess({
           />
         </Field>
         <Field
-          label="Payout wallet"
+          label={t("provider.payout_wallet_label")}
           htmlFor="pub-wallet"
-          hint="Defaults to your connected Freighter address."
+          hint={t("provider.payout_wallet_hint")}
         >
           <input
             id="pub-wallet"
@@ -201,7 +205,7 @@ function ProviderAccess({
           </p>
         )}
         <button type="submit" className={primaryButton} disabled={busy}>
-          {busy ? "Registering…" : "Register"}
+          {busy ? t("provider.registering_button") : t("provider.register_button")}
         </button>
         <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
           New to selling APIs?{" "}
@@ -224,11 +228,13 @@ function ProviderAccess({
           if (pasted.trim()) onKey(pasted.trim(), remember);
         }}
       >
-        <h3 className="mb-1 font-semibold text-gray-900 dark:text-gray-100">Already a provider?</h3>
+        <h3 className="mb-1 font-semibold text-gray-900 dark:text-gray-100">
+          {t("provider.already_provider_heading")}
+        </h3>
         <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
-          Enter your provider API key.
+          {t("provider.already_provider_description")}
         </p>
-        <Field label="API key" htmlFor="pub-key">
+        <Field label={t("provider.api_key_label")} htmlFor="pub-key">
           <input
             id="pub-key"
             type="password"
@@ -239,7 +245,7 @@ function ProviderAccess({
         </Field>
         <RememberKeyOption id="remember-pasted-key" checked={remember} onChange={setRemember} />
         <button type="submit" className={primaryButton} disabled={!pasted.trim()}>
-          Open dashboard
+          {t("provider.open_dashboard_button")}
         </button>
       </form>
     </div>
@@ -249,6 +255,7 @@ function ProviderAccess({
 // ── Registering an API ───────────────────────────────────────────────────────
 
 function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => void }) {
+  const { t } = useTranslation();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [upstreamUrl, setUpstreamUrl] = useState("");
@@ -285,7 +292,7 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
       });
       onCreated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not register the API");
+      setError(err instanceof Error ? err.message : t("provider.register_api_error"));
     } finally {
       setBusy(false);
     }
@@ -293,9 +300,11 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
 
   return (
     <form className={card} onSubmit={submit}>
-      <h3 className="mb-4 font-semibold text-gray-900 dark:text-gray-100">Register an API</h3>
+      <h3 className="mb-4 font-semibold text-gray-900 dark:text-gray-100">
+        {t("provider.register_api_heading")}
+      </h3>
       <div className="grid gap-x-4 md:grid-cols-2">
-        <Field label="Name" htmlFor="api-name">
+        <Field label={t("provider.api_name_label")} htmlFor="api-name">
           <input
             id="api-name"
             required
@@ -304,7 +313,7 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
             className={inputClass}
           />
         </Field>
-        <Field label="Price per call (USDC)" htmlFor="api-price">
+        <Field label={t("provider.price_label")} htmlFor="api-price">
           <input
             id="api-price"
             required
@@ -316,9 +325,9 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
         </Field>
       </div>
       <Field
-        label="Upstream URL"
+        label={t("provider.upstream_url_label")}
         htmlFor="api-upstream"
-        hint="Your real API base URL. Callers never see it."
+        hint={t("provider.upstream_url_hint")}
       >
         <input
           id="api-upstream"
@@ -330,7 +339,7 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
           className={`${inputClass} font-mono`}
         />
       </Field>
-      <Field label="Description" htmlFor="api-desc">
+      <Field label={t("provider.description_label")} htmlFor="api-desc">
         <textarea
           id="api-desc"
           rows={2}
@@ -341,7 +350,7 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
       </Field>
       <fieldset className="mb-3">
         <legend className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-200">
-          Allowed methods
+          {t("provider.methods_label")}
         </legend>
         <div className="flex flex-wrap gap-3">
           {HTTP_METHODS.map((m) => (
@@ -361,9 +370,9 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
       </fieldset>
       <div className="grid gap-x-4 md:grid-cols-2">
         <Field
-          label="Secret header name (optional)"
+          label={t("provider.secret_header_name_label")}
           htmlFor="api-hname"
-          hint="Added to every forwarded call, e.g. your own API key."
+          hint={t("provider.secret_header_name_hint")}
         >
           <input
             id="api-hname"
@@ -374,9 +383,9 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
           />
         </Field>
         <Field
-          label="Secret header value"
+          label={t("provider.secret_header_value_label")}
           htmlFor="api-hvalue"
-          hint="Stored encrypted; never shown again."
+          hint={t("provider.secret_header_value_hint")}
         >
           <input
             id="api-hvalue"
@@ -387,7 +396,7 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
           />
         </Field>
       </div>
-      <Field label="Tags" htmlFor="api-tags" hint="Comma separated, up to 10.">
+      <Field label={t("provider.tags_label")} htmlFor="api-tags" hint={t("provider.tags_hint")}>
         <input
           id="api-tags"
           value={tags}
@@ -402,7 +411,7 @@ function NewApiForm({ apiKey, onCreated }: { apiKey: string; onCreated: () => vo
         </p>
       )}
       <button type="submit" className={primaryButton} disabled={busy || methods.length === 0}>
-        {busy ? "Registering…" : "Register API"}
+        {busy ? t("provider.register_api_busy") : t("provider.register_api_submit")}
       </button>
     </form>
   );
@@ -419,14 +428,15 @@ function CopyButton({
   label: string;
   onCopy: (t: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <button
       type="button"
       className="ml-1 text-xs text-indigo-600 underline dark:text-indigo-400"
       onClick={() => onCopy(text)}
-      aria-label={`Copy ${label}`}
+      aria-label={`${t("provider.copy")} ${label}`}
     >
-      copy
+      {t("provider.copy")}
     </button>
   );
 }
@@ -452,6 +462,7 @@ function OwnershipInstructions({
   onVerify: () => void;
   onCopy: (text: string) => void;
 }) {
+  const { t } = useTranslation();
   const { url, expectedContent } = api.ownershipVerification;
   const [showSnippets, setShowSnippets] = useState(false);
 
@@ -475,14 +486,14 @@ function OwnershipInstructions({
 
   return (
     <div className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
-      <p className="mb-2 font-medium">Verify ownership to list this API</p>
-      <p className="mb-1">Serve the file below at:</p>
+      <p className="mb-2 font-medium">{t("provider.verify_ownership_heading")}</p>
+      <p className="mb-1">{t("provider.verify_serve_at")}</p>
       <p className="mb-2 flex flex-wrap items-center gap-1 break-all font-mono text-xs">
         {url}
         <CopyButton text={url} label="verification URL" onCopy={onCopy} />
       </p>
 
-      <p className="mb-1">File contents (one line):</p>
+      <p className="mb-1">{t("provider.verify_file_contents")}</p>
       <div className="mb-2 flex flex-wrap items-start gap-2">
         <code className="flex-1 break-all rounded bg-white/70 p-2 text-xs dark:bg-black/30">
           {expectedContent}
@@ -494,7 +505,7 @@ function OwnershipInstructions({
             className="text-xs text-indigo-600 underline dark:text-indigo-400"
             onClick={() => downloadTxt(expectedContent)}
           >
-            download
+            {t("provider.download_button")}
           </button>
         </div>
       </div>
@@ -504,7 +515,7 @@ function OwnershipInstructions({
         className="mb-3 text-xs text-indigo-600 underline dark:text-indigo-400"
         onClick={() => setShowSnippets((v) => !v)}
       >
-        {showSnippets ? "Hide server snippets" : "Show server snippets"}
+        {showSnippets ? t("provider.hide_snippets_button") : t("provider.show_snippets_button")}
       </button>
 
       {showSnippets && (
@@ -547,7 +558,7 @@ function OwnershipInstructions({
                   className="text-xs text-indigo-600 underline dark:text-indigo-400"
                   onClick={() => downloadTxt(expectedContent)}
                 >
-                  download
+                  {t("provider.download_button")}
                 </button>
               </div>
             </div>
@@ -570,7 +581,7 @@ function OwnershipInstructions({
         disabled={busy !== null}
         onClick={onVerify}
       >
-        {busy === "Verify" ? "Checking…" : "Verify ownership"}
+        {busy === "Verify" ? t("provider.verifying_button") : t("provider.verify_button")}
       </button>
     </div>
   );
@@ -579,12 +590,13 @@ function OwnershipInstructions({
 // ── Managing one API ─────────────────────────────────────────────────────────
 
 function StatsView({ stats }: { stats: ApiStats }) {
+  const { t } = useTranslation();
   const tiles = [
-    ["Revenue", `${stats.revenue} USDC`],
-    ["Paid calls", String(stats.chargedCalls)],
-    ["All calls", String(stats.calls)],
-    ["Unique payers", String(stats.uniquePayers)],
-    ["Avg latency", `${stats.avgDurationMs} ms`],
+    [t("provider.stats_revenue"), `${stats.revenue} USDC`],
+    [t("provider.stats_paid_calls"), String(stats.chargedCalls)],
+    [t("provider.stats_all_calls"), String(stats.calls)],
+    [t("provider.stats_unique_payers"), String(stats.uniquePayers)],
+    [t("provider.stats_avg_latency"), `${stats.avgDurationMs} ms`],
   ];
   return (
     <div>
@@ -601,11 +613,11 @@ function StatsView({ stats }: { stats: ApiStats }) {
           <table className="w-full text-left text-xs">
             <thead className="text-gray-500 dark:text-gray-400">
               <tr>
-                <th className="py-1 pr-3">When</th>
-                <th className="py-1 pr-3">Call</th>
-                <th className="py-1 pr-3">Status</th>
-                <th className="py-1 pr-3">Paid</th>
-                <th className="py-1">Payer</th>
+                <th className="py-1 pr-3">{t("provider.stats_col_when")}</th>
+                <th className="py-1 pr-3">{t("provider.stats_col_call")}</th>
+                <th className="py-1 pr-3">{t("provider.stats_col_status")}</th>
+                <th className="py-1 pr-3">{t("provider.stats_col_paid")}</th>
+                <th className="py-1">{t("provider.stats_col_payer")}</th>
               </tr>
             </thead>
             <tbody className="text-gray-700 dark:text-gray-200">
@@ -653,6 +665,7 @@ export function StatsPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [authError, setAuthError] = useState(false);
+  const { t } = useTranslation();
 
   async function load(range: { from?: string; to?: string }, nextOffset: number) {
     if (busy) return;
@@ -696,10 +709,10 @@ export function StatsPanel({
       <form
         onSubmit={apply}
         className="mb-3 flex flex-wrap items-end gap-2"
-        aria-label="Stats date range"
+        aria-label={t("provider.stats_date_range_label")}
       >
         <label className="text-xs text-gray-500 dark:text-gray-400">
-          From
+          {t("provider.stats_from_label")}
           <input
             type="date"
             className={inputClass}
@@ -708,7 +721,7 @@ export function StatsPanel({
           />
         </label>
         <label className="text-xs text-gray-500 dark:text-gray-400">
-          To
+          {t("provider.stats_to_label")}
           <input
             type="date"
             className={inputClass}
@@ -717,7 +730,7 @@ export function StatsPanel({
           />
         </label>
         <button type="submit" className={secondaryButton} disabled={busy}>
-          {busy ? "Loading…" : "Apply"}
+          {busy ? t("provider.loading_stats_button") : t("provider.stats_apply_button")}
         </button>
         {(applied.from || applied.to) && (
           <button
@@ -730,7 +743,7 @@ export function StatsPanel({
               void load({}, 0);
             }}
           >
-            All time
+            {t("provider.stats_all_time_button")}
           </button>
         )}
       </form>
@@ -745,8 +758,8 @@ export function StatsPanel({
         <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
           <span>
             {shown === 0
-              ? `No calls on this page (of ${total})`
-              : `Calls ${offset + 1}–${offset + shown} of ${total}`}
+              ? t("provider.stats_no_calls_page", { total })
+              : t("provider.stats_calls_range", { from: offset + 1, to: offset + shown, total })}
           </span>
           <button
             type="button"
@@ -754,7 +767,7 @@ export function StatsPanel({
             disabled={busy || offset === 0}
             onClick={() => void load(applied, Math.max(0, offset - STATS_PAGE_SIZE))}
           >
-            Previous
+            {t("provider.stats_previous_button")}
           </button>
           <button
             type="button"
@@ -762,7 +775,7 @@ export function StatsPanel({
             disabled={busy || !hasMore}
             onClick={() => void load(applied, offset + STATS_PAGE_SIZE)}
           >
-            Next
+            {t("provider.stats_next_button")}
           </button>
         </div>
       )}
@@ -837,6 +850,7 @@ function ApiCard({
   onChanged: (api: OwnerApi) => void;
   onCopy: (text: string) => void;
 }) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [authError, setAuthError] = useState(false);
@@ -875,43 +889,47 @@ function ApiCard({
         <span
           className={`rounded-full px-2 py-0.5 text-xs ${api.listed ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}
         >
-          {api.listed ? "Listed" : "Not listed"}
+          {api.listed ? t("provider.listed_badge") : t("provider.unlisted_badge")}
         </span>
         {!api.ownershipVerified && (
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-            Ownership not verified
+            {t("provider.unverified_badge")}
           </span>
         )}
       </div>
 
       <dl className="mb-3 grid gap-1 text-sm">
         <div className="flex flex-wrap gap-2">
-          <dt className="text-gray-500 dark:text-gray-400">Proxy URL</dt>
+          <dt className="text-gray-500 dark:text-gray-400">{t("provider.proxy_url_label")}</dt>
           <dd className="font-mono text-gray-800 dark:text-gray-100 break-all">
             {api.proxyUrl}{" "}
             <button
               className="text-xs text-indigo-600 underline dark:text-indigo-400"
               onClick={() => onCopy(api.proxyUrl)}
             >
-              copy
+              {t("provider.copy")}
             </button>
           </dd>
         </div>
         <div className="flex flex-wrap gap-2">
-          <dt className="text-gray-500 dark:text-gray-400">Upstream</dt>
+          <dt className="text-gray-500 dark:text-gray-400">{t("provider.upstream_label")}</dt>
           <dd className="font-mono text-gray-800 dark:text-gray-100 break-all">
             {api.upstreamUrl}
           </dd>
         </div>
         <div className="flex flex-wrap gap-2">
-          <dt className="text-gray-500 dark:text-gray-400">Methods</dt>
+          <dt className="text-gray-500 dark:text-gray-400">
+            {t("provider.methods_display_label")}
+          </dt>
           <dd className="font-mono text-gray-800 dark:text-gray-100">
             {api.allowedMethods.join(", ")}
           </dd>
         </div>
         {api.upstreamHeaderName && (
           <div className="flex flex-wrap gap-2">
-            <dt className="text-gray-500 dark:text-gray-400">Secret header</dt>
+            <dt className="text-gray-500 dark:text-gray-400">
+              {t("provider.secret_header_display_label")}
+            </dt>
             <dd className="font-mono text-gray-800 dark:text-gray-100">
               {api.upstreamHeaderName}: ••••••
             </dd>
@@ -934,7 +952,7 @@ function ApiCard({
             htmlFor={`price-${api.id}`}
             className="mb-1 block text-xs text-gray-500 dark:text-gray-400"
           >
-            Price per call (USDC)
+            {t("provider.price_per_call_label")}
           </label>
           <input
             id={`price-${api.id}`}
@@ -950,7 +968,9 @@ function ApiCard({
           disabled={busy !== null || price === api.price}
           onClick={() => run("Save price", () => updateApi(apiKey, api.id, { price }))}
         >
-          {busy === "Save price" ? "Saving…" : "Save price"}
+          {busy === "Save price"
+            ? t("provider.saving_price_button")
+            : t("provider.save_price_button")}
         </button>
         {api.passPrice && (
           <>
@@ -959,7 +979,7 @@ function ApiCard({
                 htmlFor={`pass-hours-${api.id}`}
                 className="mb-1 block text-xs text-gray-500 dark:text-gray-400"
               >
-                Pass duration (hours, 1–720)
+                {t("provider.pass_duration_label")}
               </label>
               <input
                 id={`pass-hours-${api.id}`}
@@ -977,8 +997,11 @@ function ApiCard({
                 className="mt-1 text-xs text-gray-500 dark:text-gray-400"
               >
                 {passHoursValid
-                  ? `Pass for ${api.passPrice} USDC lasts ${formatPassDuration(passHoursValue * 3_600_000)}`
-                  : "Between 1 hour and 30 days"}
+                  ? t("provider.pass_duration_valid_hint", {
+                      price: api.passPrice,
+                      duration: formatPassDuration(passHoursValue * 3_600_000),
+                    })
+                  : t("provider.pass_duration_invalid_hint")}
               </p>
             </div>
             <button
@@ -991,7 +1014,9 @@ function ApiCard({
                 )
               }
             >
-              {busy === "Save pass" ? "Saving…" : "Save pass duration"}
+              {busy === "Save pass"
+                ? t("provider.saving_price_button")
+                : t("provider.save_pass_duration_button")}
             </button>
           </>
         )}
@@ -1008,7 +1033,11 @@ function ApiCard({
               }
             }}
           >
-            {busy === "Listing" ? "Saving…" : api.listed ? "Unlist" : "List"}
+            {busy === "Listing"
+              ? t("provider.saving_price_button")
+              : api.listed
+                ? t("provider.unlist_button")
+                : t("provider.list_button")}
           </button>
         )}
         <button
@@ -1023,7 +1052,11 @@ function ApiCard({
                 })
           }
         >
-          {stats ? "Hide stats" : busy === "Stats" ? "Loading…" : "Stats"}
+          {stats
+            ? t("provider.hide_stats_button")
+            : busy === "Stats"
+              ? t("provider.loading_stats_button")
+              : t("provider.stats_button")}
         </button>
         <button
           type="button"
@@ -1031,7 +1064,9 @@ function ApiCard({
           disabled={busy !== null}
           onClick={() => run("Export", () => downloadApiCallsCsv(apiKey, api.id))}
         >
-          {busy === "Export" ? "Exporting…" : "Export calls CSV"}
+          {busy === "Export"
+            ? t("provider.exporting_button")
+            : t("provider.export_calls_csv_button")}
         </button>
       </div>
 
@@ -1063,6 +1098,7 @@ function ApiCard({
 
 /** Revenue per payee wallet and API for a chosen window, with CSV export. */
 function PayoutsPanel({ apiKey }: { apiKey: string }) {
+  const { t } = useTranslation();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [range, setRange] = useState<{ from?: string; to?: string }>({});
@@ -1079,7 +1115,7 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
       setSummary(await fetchPayouts(apiKey, next));
       setRange(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load payouts");
+      setError(err instanceof Error ? err.message : t("provider.payouts_load_error"));
     } finally {
       setLoading(false);
     }
@@ -1092,7 +1128,7 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
     try {
       await downloadPayoutsCsv(apiKey, range);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to export payouts");
+      setError(err instanceof Error ? err.message : t("provider.payouts_export_error"));
     } finally {
       setExporting(false);
     }
@@ -1105,11 +1141,11 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
           id="payouts-heading"
           className="text-base font-semibold text-gray-900 dark:text-gray-100"
         >
-          Payouts by wallet
+          {t("provider.payouts_heading")}
         </h3>
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <label className="flex flex-col gap-1">
-            From
+            {t("provider.stats_from_label")}
             <input
               type="date"
               value={from}
@@ -1118,7 +1154,7 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
             />
           </label>
           <label className="flex flex-col gap-1">
-            To
+            {t("provider.stats_to_label")}
             <input
               type="date"
               value={to}
@@ -1137,7 +1173,7 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
               })
             }
           >
-            {loading ? "Loading…" : "Load"}
+            {loading ? t("provider.loading_stats_button") : t("provider.payouts_load_button")}
           </button>
           <button
             type="button"
@@ -1145,7 +1181,7 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
             disabled={!summary || loading || exporting}
             onClick={exportCsv}
           >
-            {exporting ? "Exporting…" : "Export CSV"}
+            {exporting ? t("provider.exporting_button") : t("provider.payouts_export_csv_button")}
           </button>
         </div>
       </div>
@@ -1175,16 +1211,16 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
             <thead>
               <tr>
                 <th scope="col" className="px-2 py-1">
-                  Payee wallet
+                  {t("provider.payouts_col_wallet")}
                 </th>
                 <th scope="col" className="px-2 py-1">
-                  API
+                  {t("provider.payouts_col_api")}
                 </th>
                 <th scope="col" className="px-2 py-1 text-right">
-                  Charged calls
+                  {t("provider.payouts_col_charged_calls")}
                 </th>
                 <th scope="col" className="px-2 py-1 text-right">
-                  Revenue (USDC)
+                  {t("provider.payouts_col_revenue")}
                 </th>
               </tr>
             </thead>
@@ -1200,7 +1236,7 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
               {summary.rows.length === 0 && (
                 <tr>
                   <td colSpan={4} className="px-2 py-3 text-center text-gray-500">
-                    No charged calls in this period.
+                    {t("provider.payouts_no_calls")}
                   </td>
                 </tr>
               )}
@@ -1208,7 +1244,7 @@ function PayoutsPanel({ apiKey }: { apiKey: string }) {
             <tfoot>
               <tr className="border-t font-semibold">
                 <td className="px-2 py-1" colSpan={2}>
-                  Total
+                  {t("provider.payouts_total")}
                 </td>
                 <td className="px-2 py-1 text-right">{summary.totals.chargedCalls}</td>
                 <td className="px-2 py-1 text-right">{summary.totals.revenue}</td>
@@ -1228,6 +1264,7 @@ export function ProviderDashboard({
   wallet: WalletState;
   onCopy: (text: string) => void;
 }) {
+  const { t } = useTranslation();
   const [apiKey, setApiKey] = useState(readProviderKey);
   const [remembered, setRemembered] = useState(isProviderKeyRemembered);
   const [showForm, setShowForm] = useState(false);
@@ -1260,12 +1297,10 @@ export function ProviderDashboard({
           id="provider-heading"
           className="text-lg font-semibold text-gray-900 dark:text-gray-100"
         >
-          Your APIs
+          {t("provider.heading")}
         </h2>
         <p className="w-full text-xs text-gray-500 dark:text-gray-400 sm:order-last">
-          {remembered
-            ? "Your API key is remembered on this device until you sign out."
-            : "Your API key is kept for this browser tab only."}
+          {remembered ? t("provider.key_remembered_hint") : t("provider.key_session_hint")}
         </p>
         <div className="flex gap-2">
           <button
@@ -1274,7 +1309,7 @@ export function ProviderDashboard({
             disabled={status === "loading"}
             onClick={() => setShowForm((v) => !v)}
           >
-            {showForm ? "Cancel" : "Register an API"}
+            {showForm ? t("provider.cancel_button") : t("provider.register_api_button")}
           </button>
           <button
             type="button"
@@ -1282,7 +1317,7 @@ export function ProviderDashboard({
             disabled={status === "loading"}
             onClick={() => setConfirmSignOut(true)}
           >
-            Sign out
+            {t("provider.sign_out_button")}
           </button>
         </div>
       </div>
@@ -1321,13 +1356,13 @@ export function ProviderDashboard({
       )}
 
       {status === "error" && (
-        <ErrorBanner message={error ?? "Failed to load your APIs"} onRetry={retry} />
+        <ErrorBanner message={error ?? t("provider.load_apis_error")} onRetry={retry} />
       )}
 
       {data && apis.length === 0 && !showForm && (
         <div className="rounded-xl border border-dashed border-gray-300 p-8 text-center dark:border-gray-700">
           <h3 className="mb-1 font-semibold text-gray-900 dark:text-gray-100">
-            You have not registered any APIs yet
+            {t("provider.no_apis")}
           </h3>
           <p className="mx-auto mb-4 max-w-md text-sm text-gray-500 dark:text-gray-400">
             Register your first API to start selling it per call. You will verify ownership of the
@@ -1341,7 +1376,7 @@ export function ProviderDashboard({
           </ol>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button className={primaryButton} onClick={() => setShowForm(true)}>
-              Register an API
+              {t("provider.register_api_button")}
             </button>
             <a
               className={secondaryButton}

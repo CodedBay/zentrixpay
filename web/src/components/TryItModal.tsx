@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { callApi, createFreighterSigner } from "@zentrixpay/client";
 import {
   createFreighterSigner as createWalletSigner,
@@ -46,6 +47,7 @@ interface CallResult {
 }
 
 export function TryItModal({ api, wallet, onClose }: Props) {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const nextHeaderId = useRef(1);
@@ -123,7 +125,7 @@ export function TryItModal({ api, wallet, onClose }: Props) {
     setError(null);
     setResult(null);
     if (!wallet.address) {
-      setError("Connect a Stellar wallet before sending a paid request.");
+      setError(t("try_it.connect_wallet_error"));
       return;
     }
 
@@ -204,13 +206,15 @@ export function TryItModal({ api, wallet, onClose }: Props) {
               id="try-it-title"
               className="text-lg font-semibold text-gray-900 dark:text-gray-100"
             >
-              Try {api.name}
+              {t("try_it.modal_title", { name: api.name })}
             </h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400">{api.price} USDC per call</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {t("try_it.price_notice", { price: api.price })}
+            </p>
           </div>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t("try_it.close")}
             disabled={sending}
             onClick={onClose}
             className="rounded p-1 text-gray-500 hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-gray-700"
@@ -222,7 +226,7 @@ export function TryItModal({ api, wallet, onClose }: Props) {
         <form onSubmit={sendRequest} className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[10rem_1fr]">
             <label className="text-sm font-medium text-gray-700 dark:text-gray-200">
-              Method
+              {t("try_it.method_label")}
               <select
                 value={method}
                 onChange={(event) => setMethod(event.target.value as HttpMethod)}
@@ -236,7 +240,7 @@ export function TryItModal({ api, wallet, onClose }: Props) {
               </select>
             </label>
             <label className="text-sm font-medium text-gray-700 dark:text-gray-200">
-              Path and query
+              {t("try_it.path_and_query_label")}
               <input
                 value={path}
                 onChange={(event) => setPath(event.target.value)}
@@ -249,39 +253,39 @@ export function TryItModal({ api, wallet, onClose }: Props) {
 
           <fieldset className="space-y-2">
             <legend className="text-sm font-semibold text-gray-800 dark:text-gray-100">
-              Request headers
+              {t("try_it.request_headers_legend")}
             </legend>
             {headers.map((header, index) => (
               <div key={header.id} className="grid grid-cols-[1fr_1fr_auto] gap-2">
                 <label className="sr-only" htmlFor={`try-header-name-${header.id}`}>
-                  Header name {index + 1}
+                  {t("try_it.header_name_label", { index: index + 1 })}
                 </label>
                 <input
                   id={`try-header-name-${header.id}`}
                   value={header.name}
                   onChange={(event) => updateHeader(header.id, "name", event.target.value)}
-                  placeholder="Header name"
+                  placeholder={t("try_it.header_name_placeholder")}
                   className="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-sm dark:border-gray-600 dark:bg-gray-900"
                 />
                 <label className="sr-only" htmlFor={`try-header-value-${header.id}`}>
-                  Header value {index + 1}
+                  {t("try_it.header_value_label", { index: index + 1 })}
                 </label>
                 <input
                   id={`try-header-value-${header.id}`}
                   value={header.value}
                   onChange={(event) => updateHeader(header.id, "value", event.target.value)}
-                  placeholder="Header value"
+                  placeholder={t("try_it.header_value_placeholder")}
                   className="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900"
                 />
                 <button
                   type="button"
-                  aria-label={`Remove header ${index + 1}`}
+                  aria-label={t("try_it.remove_header_label", { index: index + 1 })}
                   onClick={() =>
                     setHeaders((current) => current.filter((item) => item.id !== header.id))
                   }
                   className="rounded-lg border border-gray-300 px-3 text-sm text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
                 >
-                  Remove
+                  {t("try_it.remove_header_button")}
                 </button>
               </div>
             ))}
@@ -290,14 +294,14 @@ export function TryItModal({ api, wallet, onClose }: Props) {
               onClick={addHeader}
               className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
             >
-              Add header
+              {t("try_it.add_header_button")}
             </button>
           </fieldset>
 
           {methodAllowsBody(method) ? (
             <div className="space-y-2">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
-                Content type
+                {t("try_it.content_type_label")}
                 <select
                   value={contentType}
                   onChange={(event) => setContentType(event.target.value as RequestContentType)}
@@ -311,7 +315,7 @@ export function TryItModal({ api, wallet, onClose }: Props) {
                 </select>
               </label>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
-                Request body
+                {t("try_it.body_label")}
                 <textarea
                   value={body}
                   onChange={(event) => setBody(event.target.value)}
@@ -322,19 +326,18 @@ export function TryItModal({ api, wallet, onClose }: Props) {
                 />
               </label>
               <p id="try-body-hint" className="text-xs text-gray-500 dark:text-gray-400">
-                Sent exactly as typed. A Content-Type set under request headers overrides this
-                choice. Leave empty to send no body.
+                {t("try_it.body_hint")}
               </p>
             </div>
           ) : (
             <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-900 dark:text-gray-300">
-              GET requests are sent without a body. Put parameters in the path and query.
+              {t("try_it.get_no_body_hint")}
             </p>
           )}
 
           {wallet.status !== "connected" && (
             <div className="flex items-center justify-between gap-3 text-sm text-amber-700 dark:text-amber-300">
-              <span>{wallet.error ?? "Connect your Stellar wallet to pay for this call."}</span>
+              <span>{wallet.error ?? t("try_it.connect_wallet_prompt")}</span>
               <button
                 type="button"
                 disabled={connecting}
@@ -342,7 +345,7 @@ export function TryItModal({ api, wallet, onClose }: Props) {
                 onClick={() => void handleConnectWallet()}
                 className="underline disabled:cursor-wait disabled:opacity-60"
               >
-                {connecting ? "Connecting…" : "Connect wallet"}
+                {connecting ? "Connecting…" : t("try_it.connect_wallet_button")}
               </button>
             </div>
           )}
@@ -363,14 +366,14 @@ export function TryItModal({ api, wallet, onClose }: Props) {
               aria-busy={sending}
               className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
             >
-              {sending ? "Sending…" : "Send request"}
+              {sending ? t("try_it.sending_button") : t("try_it.send_request_button")}
             </button>
           </div>
         </form>
 
         {result && (
           <section
-            aria-label="Response"
+            aria-label={t("try_it.response_label")}
             className="mt-5 space-y-3 border-t border-gray-200 pt-4 dark:border-gray-700"
           >
             <div className="flex flex-wrap items-center gap-3">
@@ -384,7 +387,9 @@ export function TryItModal({ api, wallet, onClose }: Props) {
                 {result.status}
               </span>
               <span className="text-sm text-gray-600 dark:text-gray-300">
-                {result.charged ? `Charged ${result.price} USDC` : "Not charged"}
+                {result.charged
+                  ? t("try_it.charged", { price: result.price })
+                  : t("try_it.not_charged")}
               </span>
               {result.explorerUrl && (
                 <a
@@ -393,7 +398,7 @@ export function TryItModal({ api, wallet, onClose }: Props) {
                   rel="noreferrer"
                   className="text-sm text-indigo-600 underline dark:text-indigo-400"
                 >
-                  View transaction in explorer
+                  {t("try_it.view_transaction")}
                 </a>
               )}
             </div>
