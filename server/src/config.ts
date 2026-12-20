@@ -185,6 +185,18 @@ const envSchema = z.object({
   // (0 disables the worker; spooled rows then wait for the next start).
   API_CALL_OUTBOX_DIR: z.string().min(1).default("./data/api-call-outbox"),
   API_CALL_RECOVERY_INTERVAL_MS: z.coerce.number().int().min(0).default(30_000),
+
+  // Provider notification email (#470): sent when an API is unlisted,
+  // relisted or loses verified ownership. Leave SMTP_HOST unset to only log
+  // the messages. SMTP_SECURE=true uses implicit TLS (port 465); otherwise
+  // STARTTLS is used when the server offers it.
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
+  SMTP_SECURE: envBoolean(false),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  SMTP_FROM: z.string().min(1).default("ZentrixPay <no-reply@localhost>"),
+  SMTP_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 
 const envWithDefaults = applyNetworkEnvDefaults(process.env);

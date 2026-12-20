@@ -65,6 +65,23 @@ provider webhooks.
 | `WEBHOOK_DELIVERY_INTERVAL_MS`     | no       | `5000`     | How often the webhook delivery worker polls the durable outbox. Events are stored in Postgres, so they survive restarts (#208)                                     |
 | `RUN_BACKGROUND_WORKERS`           | no       | `true`     | Set `false` on API-only instances to skip health-check, retention, recovery and webhook workers. Workers that do run take a Postgres advisory lock per tick (#207) |
 
+## Provider notification email
+
+The gateway emails a provider when one of their APIs is unlisted (including
+archiving), listed again, or loses verified ownership (#470). Without
+`SMTP_HOST` the messages are only logged. A provider can opt out with
+`PATCH /publishers/me` and `{"notificationsOptOut": true}`.
+
+| Variable          | Required | Default                           | Description                                                                         |
+| ----------------- | -------- | --------------------------------- | ----------------------------------------------------------------------------------- |
+| `SMTP_HOST`       | no       | —                                 | SMTP relay host. Unset disables sending                                             |
+| `SMTP_PORT`       | no       | `587`                             | SMTP port                                                                           |
+| `SMTP_SECURE`     | no       | `false`                           | `true` for implicit TLS (usually port 465); otherwise STARTTLS is used when offered |
+| `SMTP_USER`       | no       | —                                 | Username for AUTH PLAIN/LOGIN. Unset sends without authentication                   |
+| `SMTP_PASSWORD`   | no       | —                                 | Password for `SMTP_USER`. **Never commit this value.**                              |
+| `SMTP_FROM`       | no       | `ZentrixPay <no-reply@localhost>` | Sender address for the `From` header and the envelope                               |
+| `SMTP_TIMEOUT_MS` | no       | `10000`                           | Socket idle timeout for one delivery                                                |
+
 ## Legacy vault variables
 
 `AGENT_SECRET_KEY`, `VAULT_REGISTRY_CONTRACT_ID`, `REGISTRY_CONTRACT_ID`,

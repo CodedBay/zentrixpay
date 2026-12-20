@@ -74,6 +74,7 @@ import {
 import { filterRequestHeaders, filterResponseHeaders } from "../lib/proxyHeaders.js";
 import { paymentHeader, paymentHeaderHash, payerFromPayment } from "../lib/payer.js";
 import { buyAccessPass } from "./accessPassPurchase.js";
+import { notifyListingChange } from "../services/publisherService.js";
 import {
   getProxyIdempotencyStore,
   type ProxyIdempotencyKey,
@@ -256,7 +257,9 @@ router.patch(
   async (req, res) => {
     try {
       const api = res.locals.api as ApiRow;
-      res.json(toOwnerApi(await updateApi(api, req.body)));
+      const updated = await updateApi(api, req.body);
+      void notifyListingChange(req.publisher!, api, updated);
+      res.json(toOwnerApi(updated));
     } catch (err) {
       sendServiceError(res, err);
     }
@@ -268,6 +271,7 @@ router.delete("/apis/:id", apiKeyAuth, requestSignatureAuth, async (req, res) =>
   try {
     const api = await getOwnedApi(req.params.id as string, req.publisher!.id);
     const archived = await archiveApi(api);
+    void notifyListingChange(req.publisher!, api, archived);
     res.json({ id: archived.id, archived: true, archivedAt: archived.archivedAt });
   } catch (err) {
     sendServiceError(res, err);
@@ -284,7 +288,9 @@ router.post(
   async (req, res) => {
     try {
       const api = await getOwnedApi(req.params.id as string, req.publisher!.id);
-      res.json(toOwnerApi(await verifyOwnership(api)));
+      const verified = await verifyOwnership(api);
+      void notifyListingChange(req.publisher!, api, verified);
+      res.json(toOwnerApi(verified));
     } catch (err) {
       sendServiceError(res, err);
     }

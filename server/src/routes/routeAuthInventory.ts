@@ -32,6 +32,7 @@ export const ROUTE_AUTH_INVENTORY: Readonly<Record<string, RouteGuard>> = {
   "POST /publishers": "public",
   "GET /publishers/wallet/:address": "public",
   "GET /publishers/me": "apiKey",
+  "PATCH /publishers/me": "apiKey",
   "POST /publishers/me/rotate-key": "apiKey",
   "GET /publishers/me/analytics": "apiKey",
   "GET /publishers/me/apis": "apiKey",
