@@ -85,11 +85,8 @@ vi.mock("../services/apiService.js", () => ({
   verifyOwnership: vi.fn(),
 }));
 
-import router, {
-  buildUpstreamUrl,
-  rewriteOrSuppressRedirect,
-  rewriteResponseHeader,
-} from "./apis.js";
+import router, { buildUpstreamUrl } from "./apis.js";
+import { rewriteOrSuppressRedirect, rewriteResponseHeader } from "../lib/proxySecrets.js";
 import { isPublicAddress, validateUpstreamUrl } from "../lib/upstreamGuard.js";
 import { sendUpstream } from "../lib/upstreamClient.js";
 import { encryptSecret, decryptSecret } from "../utils/secretBox.js";
